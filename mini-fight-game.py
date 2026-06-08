@@ -1,4 +1,5 @@
 def classtype():
+    print("Please choose Archer, Warrior, or Mage.")
     hero_class = str(input("Enter hero's class: "))
     if hero_class == "Archer":
         print("You have chosen Archer class.")
