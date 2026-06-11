@@ -1,3 +1,6 @@
+import random
+
+
 def classtype():
     print("Please choose Archer, Warrior, or Mage.")
     hero_class = input("Enter hero's class: ")
@@ -28,9 +31,9 @@ def hero_stats(hero_class):
 
 def get_stamina(hero_class):
     stamina_pool = {
-        "Archer":  80,
-        "Warrior": 120,
-        "Mage":    80,
+        "Archer":  190,
+        "Warrior": 250,
+        "Mage":    180,
     }
     stamina_costs = {
         "Archer":  {"1": 10, "2": 20, "3": 40, "4": 60},
@@ -43,14 +46,25 @@ def get_stamina(hero_class):
     return current_stamina, costs
 
 
-def boss(hero_class, current_stamina, stamina_costs):
+def hero_health(hero_class):
+    health_pool = {
+        "Archer":  100,
+        "Warrior": 120,
+        "Mage":    80,
+    }
+    current_health = health_pool[hero_class]
+    return current_health
+
+
+def boss(hero_class, current_stamina, stamina_costs, current_health):
+
     boss_name = "Elden Lord"
     boss_health = 500
     boss_strength = 200
     boss_agility = 20
     boss_attack = 180
     boss_defense = 100
-    print(f"\nBoss: {boss_name} | Health: {boss_health} | Strength: {boss_strength} | Agility: {boss_agility} | Attack: {boss_attack} | Defense: {boss_defense}")
+    print(f"\nBoss: {boss_name} | Health: {boss_health} | Strength: {boss_strength} | Agility: {boss_agility} | Attack: {boss_attack} | Defense: {boss_defense} | Hero Health: {current_health}")
 
     if hero_class == "Archer":
         print("1. Quick Arrow Shot (15 dmg | 10 stamina)")
@@ -74,8 +88,9 @@ def boss(hero_class, current_stamina, stamina_costs):
         "Mage":    {"1": 15, "2": 40, "3": 90, "4": 130},
     }
 
-    while boss_health > 0:
-        print(f"\nCurrent Stamina: {current_stamina}")
+    while boss_health > 0 and current_health > 0:
+        print(
+            f"\nCurrent Health: {current_health} | Current Stamina: {current_stamina}")
 
         if current_stamina <= 0:
             skip_turn = input(
@@ -107,10 +122,19 @@ def boss(hero_class, current_stamina, stamina_costs):
         print(
             f"You dealt {damage} damage! Boss health: {boss_health} | Stamina left: {current_stamina}")
 
-    print("\nYou defeated the Elden Lord!")
+        boss_damage = random.randint(0, 30)
+        current_health -= boss_damage
+        print(
+            f"The {boss_name} attacks back and deals {boss_damage} damage! Your health: {current_health}")
+
+        if boss_health <= 0:
+            print("\nYou defeated the Elden Lord!")
+        elif current_health <= 0:
+            print("\nYou were defeated by the Elden Lord!")
 
 
 chosen_class = classtype()
 hero_stats(chosen_class)
 current_stamina, stamina_costs = get_stamina(chosen_class)
-boss(chosen_class, current_stamina, stamina_costs)
+current_health = hero_health(chosen_class)
+boss(chosen_class, current_stamina, stamina_costs, current_health)
