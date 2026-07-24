@@ -4,23 +4,19 @@ import random
 
 pygame.init()
 
-# ── Window ────────────────────────────────────────────────────────────────────
 WIDTH, HEIGHT = 1920, 1080
 screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.FULLSCREEN)
 pygame.display.set_caption("Mini Fight Game")
 clock = pygame.time.Clock()
 
-# ── Fonts ─────────────────────────────────────────────────────────────────────
 font_big = pygame.font.SysFont("Consolas", 28, bold=True)
 font_med = pygame.font.SysFont("Consolas", 20)
 font_small = pygame.font.SysFont("Consolas", 16)
 
-# ── Colors ────────────────────────────────────────────────────────────────────
 WHITE = (255, 255, 255)
 BLACK = (0,   0,   0)
 RED = (200, 40,  40)
 GREEN = (50,  200, 80)
-BLUE = (50,  120, 220)
 YELLOW = (255, 220, 50)
 
 # ── Asset loader ──────────────────────────────────────────────────────────────
@@ -35,27 +31,24 @@ def load_img(path, size):
         surf.fill((180, 60, 200, 200))
         return surf
 
-# ── Sprite sheet slicer ───────────────────────────────────────────────────────
+# ── Sprite sheet loader ───────────────────────────────────────────────────────
 
 
-def load_sheet_all_rows(path, num_frames, display_size=(128, 128)):
+def load_sheet_all_rows(path, num_cols, num_rows, display_size=(128, 128)):
     try:
         sheet = pygame.image.load(path).convert_alpha()
         sw, sh = sheet.get_size()
-        frame_w = 64
-        frame_h = 64
-        cols_in_sheet = sw // frame_w
-        rows_in_sheet = sh // frame_h
-        print(f"Loaded {path} | grid={cols_in_sheet}x{rows_in_sheet}")
+        frame_w = sw // num_cols
+        frame_h = sh // num_rows
+        print(
+            f"Loaded {path} | {num_cols}x{num_rows} grid | frame={frame_w}x{frame_h}")
         all_rows = []
-        for row in range(rows_in_sheet):
+        for row in range(num_rows):
             frames = []
-            count = 0
-            for col in range(cols_in_sheet):
-                if count >= num_frames:
-                    break
+            for col in range(num_cols):
                 frame_surf = pygame.Surface(
                     (frame_w, frame_h), pygame.SRCALPHA)
+                frame_surf.fill((0, 0, 0, 0))
                 frame_surf.blit(sheet, (0, 0), pygame.Rect(
                     col * frame_w, row * frame_h, frame_w, frame_h))
                 pixel_count = sum(
@@ -64,11 +57,9 @@ def load_sheet_all_rows(path, num_frames, display_size=(128, 128)):
                     if frame_surf.get_at((x, y))[3] > 30
                 )
                 if pixel_count < 5:
-                    count += 1
                     continue
                 scaled = pygame.transform.scale(frame_surf, display_size)
                 frames.append(scaled)
-                count += 1
             if frames:
                 all_rows.append(frames)
         return all_rows
@@ -79,96 +70,137 @@ def load_sheet_all_rows(path, num_frames, display_size=(128, 128)):
         return [[surf]]
 
 
-def load_sheet(path, num_frames, display_size=(128, 128), cols=None):
-    all_rows = load_sheet_all_rows(path, num_frames, display_size)
-    if len(all_rows) >= 3:
-        return all_rows[2]
+def load_sheet(path, num_cols, num_rows, display_size=(128, 128)):
+    all_rows = load_sheet_all_rows(path, num_cols, num_rows, display_size)
+    if len(all_rows) >= 2:
+        return all_rows[1]
     return all_rows[0] if all_rows else [pygame.Surface(display_size, pygame.SRCALPHA)]
 
 
-# ── Assets ────────────────────────────────────────────────────────────────────
-bg_img = load_img("assets/terrace.png",    (WIDTH, HEIGHT))
-boss_img = load_img("assets/Attack_000.png", (300, 300))
-
-WARRIOR_SHEETS = {
-    "idle":        ("assets/Swordsman_lvl3_Idle_with_shadow.png",         12),
-    "attack":      ("assets/Swordsman_lvl3_attack_with_shadow.png",        8),
-    "hurt":        ("assets/Swordsman_lvl3_Hurt_with_shadow.png",          5),
-    "death":       ("assets/Swordsman_lvl3_Death_with_shadow.png",         7),
-    "run":         ("assets/Swordsman_lvl3_Run_with_shadow.png",           8),
-    "run_attack":  ("assets/Swordsman_lvl3_Run_Attack_with_shadow.png",    8),
-    "walk":        ("assets/Swordsman_lvl3_Walk_with_shadow.png",          6),
-    "walk_attack": ("assets/Swordsman_lvl3_Walk_Attack_with_shadow.png",   6),
-}
-
-DISPLAY_SIZE = (220, 220)
-
-warrior_anims = {}
-for anim_name, (path, frames) in WARRIOR_SHEETS.items():
-    warrior_anims[anim_name] = load_sheet(path, frames, DISPLAY_SIZE)
-
-# ── Directional walk/run/idle rows ────────────────────────────────────────────
-_walk_rows = load_sheet_all_rows(
-    "assets/Swordsman_lvl3_Walk_with_shadow.png",       6,  DISPLAY_SIZE)
-_idle_rows = load_sheet_all_rows(
-    "assets/Swordsman_lvl3_Idle_with_shadow.png",       12, DISPLAY_SIZE)
-_run_rows = load_sheet_all_rows(
-    "assets/Swordsman_lvl3_Run_with_shadow.png",        8,  DISPLAY_SIZE)
-_atk_rows = load_sheet_all_rows(
-    "assets/Swordsman_lvl3_attack_with_shadow.png",     8,  DISPLAY_SIZE)
-_run_atk_rows = load_sheet_all_rows(
-    "assets/Swordsman_lvl3_Run_Attack_with_shadow.png", 8,  DISPLAY_SIZE)
-_hurt_rows = load_sheet_all_rows(
-    "assets/Swordsman_lvl3_Hurt_with_shadow.png",       5,  DISPLAY_SIZE)
-_death_rows = load_sheet_all_rows(
-    "assets/Swordsman_lvl3_Death_with_shadow.png",      7,  DISPLAY_SIZE)
-
-
 def dir_frames(rows, direction):
-    """Pick the right row for a direction. Falls back to row 0 if not enough rows."""
-    idx = {"down": 0, "right": 2, "left": 1, "up": 3}.get(direction, 0)
+    idx = {"down": 0, "left": 1, "right": 2, "up": 3}.get(direction, 0)
     if idx < len(rows):
         return rows[idx]
     return rows[0]
 
 
-archer_img = load_img("assets/archer.png", (160, 200))
-mage_img = load_img("assets/mage.png",   (160, 200))
-hero_imgs = {"Archer": archer_img, "Mage": mage_img}
+# ── Side-view sheet loader (enemies: single row, 128px square frames) ───────
+
+
+def load_side_sheet(path, display_size, frame_size=128):
+    try:
+        sheet = pygame.image.load(path).convert_alpha()
+        sw, sh = sheet.get_size()
+        num_frames = max(1, sw // frame_size)
+        frames = []
+        for i in range(num_frames):
+            frame_surf = pygame.Surface((frame_size, sh), pygame.SRCALPHA)
+            frame_surf.blit(sheet, (0, 0), pygame.Rect(
+                i * frame_size, 0, frame_size, sh))
+            scaled = pygame.transform.scale(frame_surf, display_size)
+            frames.append(scaled)
+        return frames
+    except Exception as e:
+        print(f"FAILED to load {path}: {e}")
+        surf = pygame.Surface(display_size, pygame.SRCALPHA)
+        surf.fill((180, 60, 200, 200))
+        return [surf]
+
+
+def flip_frames(frames):
+    return [pygame.transform.flip(f, True, False) for f in frames]
+
+
+# ── Assets ────────────────────────────────────────────────────────────────────
+DISPLAY_SIZE = (220, 220)
+
+# ── Stages ────────────────────────────────────────────────────────────────────
+STAGE_BG_FILES = {
+    "dead_forest": "assets/dead forest.png",
+    "terrace":     "assets/terrace.png",
+    "castle":      "assets/castle.png",
+    "throne_room": "assets/throne room.png",
+}
+STAGE_BGS = {key: load_img(path, (WIDTH, HEIGHT))
+             for key, path in STAGE_BG_FILES.items()}
+
+STAGES = [
+    {"name": "Dead Forest",  "bg": "dead_forest",
+     "enemies": ["skeleton_archer", "skeleton_spearman", "skeleton_warrior"], "wave_mult": 1.0},
+    {"name": "Terrace",      "bg": "terrace",
+     "enemies": ["skeleton_archer", "skeleton_spearman", "skeleton_warrior"], "wave_mult": 1.4},
+    {"name": "Castle",       "bg": "castle",
+     "enemies": ["knight1", "knight2", "knight3"], "wave_mult": 1.0},
+    {"name": "Throne Room",  "bg": "throne_room",
+     "enemies": ["knight1", "knight2", "knight3"], "wave_mult": 1.4},
+]
+
+# ── Enemy types ───────────────────────────────────────────────────────────────
+ENEMY_TYPES = {
+    "knight1":           dict(folder="assets/Knight_1",           hp=70, dmg=(10, 18), speed=1.8, display=(190, 190)),
+    "knight2":           dict(folder="assets/Knight_2",           hp=70, dmg=(10, 18), speed=1.8, display=(190, 190)),
+    "knight3":           dict(folder="assets/Knight_3",           hp=70, dmg=(10, 18), speed=1.8, display=(190, 190)),
+    "skeleton_archer":   dict(folder="assets/Skeleton_Archer",   hp=40, dmg=(6, 12),  speed=1.4, display=(170, 170)),
+    "skeleton_spearman": dict(folder="assets/Skeleton_Spearman", hp=50, dmg=(8, 14),  speed=1.6, display=(180, 180)),
+    "skeleton_warrior":  dict(folder="assets/Skeleton_Warrior",  hp=55, dmg=(9, 16),  speed=1.7, display=(180, 180)),
+}
+ENEMY_ANIM_FILES = {
+    "idle": "Idle.png", "walk": "Walk.png", "attack": "Attack_1.png",
+    "hurt": "Hurt.png", "dead": "Dead.png",
+}
+# Each entry: {"right": {anim_name: [frames]}, "left": {anim_name: [frames]}}
+ENEMY_ANIM_SETS = {}
+for _etype, _cfg in ENEMY_TYPES.items():
+    _right = {}
+    for _name, _fname in ENEMY_ANIM_FILES.items():
+        _path = f"{_cfg['folder']}/{_fname}"
+        _right[_name] = load_side_sheet(_path, _cfg["display"])
+    _left = {_name: flip_frames(_frames) for _name, _frames in _right.items()}
+    ENEMY_ANIM_SETS[_etype] = {"right": _right, "left": _left}
+
+# ── Warrior sheets (256x256, 4 rows) ─────────────────────────────────────────
+WARRIOR_SHEETS = {
+    "idle":        ("assets/Swordsman/Swordsman_lvl3_Idle_with_shadow.png",         12, 4),
+    "attack":      ("assets/Swordsman/Swordsman_lvl3_attack_with_shadow.png",        8, 4),
+    "hurt":        ("assets/Swordsman/Swordsman_lvl3_Hurt_with_shadow.png",          5, 4),
+    "death":       ("assets/Swordsman/Swordsman_lvl3_Death_with_shadow.png",         7, 4),
+    "run":         ("assets/Swordsman/Swordsman_lvl3_Run_with_shadow.png",           8, 4),
+    "run_attack":  ("assets/Swordsman/Swordsman_lvl3_Run_Attack_with_shadow.png",    8, 4),
+    "walk":        ("assets/Swordsman/Swordsman_lvl3_Walk_with_shadow.png",          6, 4),
+    "walk_attack": ("assets/Swordsman/Swordsman_lvl3_Walk_Attack_with_shadow.png",   6, 4),
+}
+warrior_anims = {}
+for name, (path, cols, rows) in WARRIOR_SHEETS.items():
+    warrior_anims[name] = load_sheet(path, cols, rows, DISPLAY_SIZE)
+
+_w_idle_rows = load_sheet_all_rows(
+    "assets/Swordsman/Swordsman_lvl3_Idle_with_shadow.png",         12, 4, DISPLAY_SIZE)
+_w_walk_rows = load_sheet_all_rows(
+    "assets/Swordsman/Swordsman_lvl3_Walk_with_shadow.png",          6, 4, DISPLAY_SIZE)
+_w_run_rows = load_sheet_all_rows(
+    "assets/Swordsman/Swordsman_lvl3_Run_with_shadow.png",           8, 4, DISPLAY_SIZE)
+_w_atk_rows = load_sheet_all_rows(
+    "assets/Swordsman/Swordsman_lvl3_attack_with_shadow.png",        8, 4, DISPLAY_SIZE)
+_w_run_atk_rows = load_sheet_all_rows(
+    "assets/Swordsman/Swordsman_lvl3_Run_Attack_with_shadow.png",    8, 4, DISPLAY_SIZE)
+_w_walk_atk_rows = load_sheet_all_rows(
+    "assets/Swordsman/Swordsman_lvl3_Walk_Attack_with_shadow.png",   6, 4, DISPLAY_SIZE)
+_w_hurt_rows = load_sheet_all_rows(
+    "assets/Swordsman/Swordsman_lvl3_Hurt_with_shadow.png",          5, 4, DISPLAY_SIZE)
+_w_death_rows = load_sheet_all_rows(
+    "assets/Swordsman/Swordsman_lvl3_Death_with_shadow.png",         7, 4, DISPLAY_SIZE)
+
+# ── Portraits ─────────────────────────────────────────────────────────────────
+portrait_imgs = {
+    "Warrior": load_img("assets/Swordsman/swordsmanpic.png", (80, 80)),
+}
 
 # ── Game data ─────────────────────────────────────────────────────────────────
 CLASS_STATS = {
-    "Archer":  dict(health=100, stamina=200, attack={
-        "1": (15,  10, "Quick Arrow Shot"),
-        "2": (50,  20, "Multi-Shot"),
-        "3": (80,  40, "Power Shot"),
-        "4": (120, 60, "Enchanted Crystal Arrow"),
-    }),
-    "Warrior": dict(health=120, stamina=260, attack={
-        "1": (20,  20, "Quick Attack"),
-        "2": (60,  30, "Heavy Swing"),
-        "3": (90,  45, "Spin Slash"),
-        "4": (150, 100, "Berserker Rage"),
-    }),
-    "Mage":    dict(health=80,  stamina=200, attack={
-        "1": (15,  10, "Fireball"),
-        "2": (40,  20, "Light Binding"),
-        "3": (90,  20, "Lightning Bolt"),
-        "4": (130, 70, "Final Spark"),
-    }),
+    "Warrior": dict(health=120, stamina=260),
 }
-BOSS_MAX_HP = 500
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
-
-
-def draw_bar(surf, x, y, w, h, val, max_val, color, label):
-    pygame.draw.rect(surf, (60, 60, 60), (x, y, w, h), border_radius=4)
-    fill = int(w * max(0, val) / max_val)
-    pygame.draw.rect(surf, color, (x, y, fill, h), border_radius=4)
-    pygame.draw.rect(surf, WHITE, (x, y, w, h), 1, border_radius=4)
-    txt = font_small.render(f"{label}: {max(0, val)}/{max_val}", True, WHITE)
-    surf.blit(txt, (x, y - 18))
 
 
 def draw_text(surf, text, font, color, x, y, shadow=True):
@@ -194,25 +226,38 @@ class Animator:
         self.current = default
         self.frame_idx = 0
         self.fps = fps
+        self.fps_overrides = {}   # anim_name -> custom fps
         self.timer = 0
         self.one_shot = False
         self.done = False
+        self.locked = False
 
-    def play(self, name, frames=None, one_shot=False):
-        # frames: override the frame list directly (for directional anims)
+    def play(self, name, frames=None, one_shot=False, force=False, fps=None):
+        if self.locked and not force:
+            return
+        if fps is not None:
+            self.fps_overrides[name] = fps
+
+        switching_anim = self.current != name
+        frames_changed = frames is not None and self.anims.get(
+            name) is not frames
+
         if frames is not None:
             self.anims[name] = frames
-        if self.current != name or frames is not None:
+
+        if switching_anim or frames_changed or force:
             self.current = name
             self.frame_idx = 0
             self.timer = 0
             self.one_shot = one_shot
             self.done = False
+            self.locked = one_shot
 
     def update(self, dt):
         frames = self.anims.get(self.current, list(self.anims.values())[0])
+        current_fps = self.fps_overrides.get(self.current, self.fps)
         self.timer += dt
-        ms_per_frame = 1000 / self.fps
+        ms_per_frame = 1000 / current_fps
         if self.timer >= ms_per_frame:
             self.timer -= ms_per_frame
             self.frame_idx += 1
@@ -220,12 +265,227 @@ class Animator:
                 if self.one_shot:
                     self.frame_idx = len(frames) - 1
                     self.done = True
+                    self.locked = False
                 else:
                     self.frame_idx = 0
 
     def get_frame(self):
         frames = self.anims.get(self.current, list(self.anims.values())[0])
         return frames[min(self.frame_idx, len(frames)-1)]
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Enemy
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+class Enemy:
+    ATTACK_RANGE = 110
+    ATTACK_COOLDOWN = 1000
+    FPS = 8
+    HURT_DURATION = 300
+
+    def __init__(self, etype, x, y):
+        cfg = ENEMY_TYPES[etype]
+        self.etype = etype
+        self.pos = [x, y]
+        self.display = cfg["display"]
+        self.hp = cfg["hp"]
+        self.max_hp = cfg["hp"]
+        self.dmg_range = cfg["dmg"]
+        self.speed = cfg["speed"]
+        self.state = "idle"
+        self.frame_idx = 0.0
+        self.facing_left = True
+        self.attack_cd = random.randint(0, 400)
+        self.hurt_timer = 0
+        self.dead = False
+        self.dead_done = False
+
+    def set_stats(self, hp, dmg_range):
+        self.hp = hp
+        self.max_hp = hp
+        self.dmg_range = dmg_range
+
+    def _anims(self):
+        side = "left" if self.facing_left else "right"
+        return ENEMY_ANIM_SETS[self.etype][side]
+
+    def _frames(self):
+        anims = self._anims()
+        return anims.get(self.state, anims["idle"])
+
+    def center(self):
+        return (self.pos[0] + self.display[0] / 2, self.pos[1] + self.display[1] / 2)
+
+    def take_damage(self, dmg):
+        if self.dead:
+            return
+        self.hp -= dmg
+        if self.hp <= 0:
+            self.hp = 0
+            self.dead = True
+            self.state = "dead"
+            self.frame_idx = 0
+        else:
+            self.state = "hurt"
+            self.hurt_timer = self.HURT_DURATION
+            self.frame_idx = 0
+
+    def update(self, dt, hero_center, on_hit_hero):
+        if self.dead:
+            frames = self._frames()
+            self.frame_idx += dt * self.FPS / 1000
+            if self.frame_idx >= len(frames):
+                self.frame_idx = len(frames) - 1
+                self.dead_done = True
+            return
+
+        if self.hurt_timer > 0:
+            self.hurt_timer -= dt
+            frames = self._frames()
+            self.frame_idx += dt * self.FPS / 1000
+            if self.frame_idx >= len(frames):
+                self.frame_idx = 0
+            if self.hurt_timer <= 0:
+                self.state = "idle"
+            return
+
+        ex, ey = self.center()
+        hx, hy = hero_center
+        dx, dy = hx - ex, hy - ey
+        dist = (dx * dx + dy * dy) ** 0.5
+        if dist > 4:
+            self.facing_left = dx < 0
+
+        if self.attack_cd > 0:
+            self.attack_cd -= dt
+
+        if dist <= self.ATTACK_RANGE:
+            self.state = "attack"
+            if self.attack_cd <= 0:
+                self.attack_cd = self.ATTACK_COOLDOWN
+                on_hit_hero(random.randint(*self.dmg_range))
+        else:
+            self.state = "walk"
+            if dist > 0:
+                self.pos[0] += self.speed * dx / dist
+                self.pos[1] += self.speed * dy / dist
+
+        frames = self._frames()
+        self.frame_idx += dt * self.FPS / 1000
+        if self.frame_idx >= len(frames):
+            self.frame_idx = 0
+
+    def draw(self, screen, ox, oy):
+        frames = self._frames()
+        idx = min(int(self.frame_idx), len(frames) - 1)
+        frame = frames[idx]
+        x, y = self.pos[0] + ox, self.pos[1] + oy
+        screen.blit(frame, (x, y))
+        if not self.dead:
+            bar_w = 64
+            bar_x = x + self.display[0] / 2 - bar_w / 2
+            bar_y = y - 14
+            pygame.draw.rect(screen, (30, 10, 10), (bar_x, bar_y, bar_w, 6))
+            fill_w = int(bar_w * self.hp / self.max_hp)
+            pygame.draw.rect(screen, (200, 50, 50),
+                              (bar_x, bar_y, fill_w, 6))
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# PAUSE MENU
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+def pause_menu():
+    options = ["Resume", "Options", "Change Class", "Exit Game"]
+    btn_w, btn_h = 300, 55
+    btn_x = WIDTH // 2 - btn_w // 2
+    spacing = 70
+    start_y = HEIGHT // 2 - (len(options) * spacing) // 2
+
+    while True:
+        overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 180))
+        screen.blit(overlay, (0, 0))
+        draw_text(screen, "PAUSED", font_big, YELLOW,
+                  WIDTH//2 - 60, start_y - 70)
+        mouse = pygame.mouse.get_pos()
+        clicked = False
+
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                pygame.quit()
+                sys.exit()
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                return "Resume"
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                clicked = True
+
+        for i, label in enumerate(options):
+            bx = btn_x
+            by = start_y + i * spacing
+            hovered = bx < mouse[0] < bx + btn_w and by < mouse[1] < by + btn_h
+            col = (90, 90, 130) if hovered else (60, 60, 80)
+            pygame.draw.rect(
+                screen, col, (bx, by, btn_w, btn_h), border_radius=8)
+            pygame.draw.rect(screen, YELLOW if hovered else (100, 100, 140),
+                             (bx, by, btn_w, btn_h), 2, border_radius=8)
+            lbl = font_med.render(label, True, YELLOW if hovered else WHITE)
+            screen.blit(lbl, (bx + btn_w//2 - lbl.get_width()//2,
+                              by + btn_h//2 - lbl.get_height()//2))
+            if clicked and hovered:
+                return label
+
+        pygame.display.flip()
+        clock.tick(60)
+
+
+def options_menu():
+    btn_w, btn_h = 300, 55
+    btn_x = WIDTH // 2 - btn_w // 2
+    btn_y = HEIGHT // 2 + 160
+    controls = [
+        ("WASD",          "Move"),
+        ("LShift",        "Sprint"),
+        ("LClick",        "Attack"),
+        ("LShift+LClick", "Run Attack"),
+        ("R",             "Recover stamina"),
+        ("ESC",           "Pause menu"),
+    ]
+    while True:
+        overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 200))
+        screen.blit(overlay, (0, 0))
+        draw_text(screen, "OPTIONS", font_big, YELLOW,
+                  WIDTH//2 - 70, HEIGHT//2 - 180)
+        draw_text(screen, "Controls", font_med, YELLOW,
+                  WIDTH//2 - 220, HEIGHT//2 - 110)
+        for i, (key, action) in enumerate(controls):
+            row_y = HEIGHT//2 - 70 + i * 26
+            draw_text(screen, key,    font_small, WHITE, WIDTH//2 - 220, row_y, shadow=False)
+            draw_text(screen, action, font_small, (200, 200, 200), WIDTH//2 - 20, row_y, shadow=False)
+        mouse = pygame.mouse.get_pos()
+        hovered = btn_x < mouse[0] < btn_x + \
+            btn_w and btn_y < mouse[1] < btn_y + btn_h
+        col = (90, 90, 130) if hovered else (60, 60, 80)
+        pygame.draw.rect(screen, col, (btn_x, btn_y,
+                         btn_w, btn_h), border_radius=8)
+        pygame.draw.rect(screen, YELLOW if hovered else (100, 100, 140),
+                         (btn_x, btn_y, btn_w, btn_h), 2, border_radius=8)
+        lbl = font_med.render("Back", True, YELLOW if hovered else WHITE)
+        screen.blit(lbl, (btn_x + btn_w//2 - lbl.get_width()//2,
+                          btn_y + btn_h//2 - lbl.get_height()//2))
+        pygame.display.flip()
+        clock.tick(60)
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                pygame.quit()
+                sys.exit()
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                return
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and hovered:
+                return
 
 # ══════════════════════════════════════════════════════════════════════════════
 # SCREEN 0 — Name input
@@ -237,7 +497,7 @@ def name_input_screen():
     cursor_visible = True
     cursor_timer = 0
     while True:
-        screen.blit(bg_img, (0, 0))
+        screen.blit(STAGE_BGS["terrace"], (0, 0))
         overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         overlay.fill((0, 0, 0, 150))
         screen.blit(overlay, (0, 0))
@@ -257,8 +517,8 @@ def name_input_screen():
             cursor_visible = not cursor_visible
             cursor_timer = 0
         display_text = name + ("|" if cursor_visible else " ")
-        name_surf = font_big.render(display_text, True, WHITE)
-        screen.blit(name_surf, (box_x + 14, box_y + 10))
+        screen.blit(font_big.render(display_text, True, WHITE),
+                    (box_x + 14, box_y + 10))
         draw_text(screen, "Press ENTER to continue", font_small,
                   (180, 180, 180), WIDTH//2 - 120, HEIGHT//2 + 60)
         pygame.display.flip()
@@ -281,20 +541,34 @@ def name_input_screen():
 
 
 def class_select_screen():
-    classes = ["Archer", "Warrior", "Mage"]
-    warrior_preview = Animator(warrior_anims, default="idle", fps=8)
+    classes = ["Warrior"]
+
+    warrior_preview_anims = warrior_anims.copy()
+    warrior_preview_anims["idle"] = dir_frames(_w_idle_rows, "down")
+
+    previews = {
+        "Warrior": Animator(warrior_preview_anims, default="idle", fps=8),
+    }
+    descriptions = {
+        "Warrior": ["HP: 120  Stamina: 260", "Heavy sword fighter.", "High HP, strong attacks."],
+    }
+    CARD_W = DISPLAY_SIZE[0] + 20
+    CARD_H = DISPLAY_SIZE[1] + 110
+    GAP = 40
+    total_w = CARD_W * 1
+    start_x = WIDTH // 2 - total_w // 2
+    card_y = HEIGHT // 2 - CARD_H // 2
     positions = {
-        "Archer":  (WIDTH//2 - 260, HEIGHT//2 - 40),
-        "Warrior": (WIDTH//2 - 80,  HEIGHT//2 - 40),
-        "Mage":    (WIDTH//2 + 100, HEIGHT//2 - 40),
+        "Warrior": (start_x, card_y),
     }
     last_time = pygame.time.get_ticks()
     while True:
         now = pygame.time.get_ticks()
-        dt = now - last_time
-        last_time = now
-        warrior_preview.update(dt)
-        screen.blit(bg_img, (0, 0))
+        dt = min(now - last_time, 50)  # cap so huge dt can't skip animations
+        last_time = pygame.time.get_ticks()
+        for p in previews.values():
+            p.update(dt)
+        screen.blit(STAGE_BGS["terrace"], (0, 0))
         overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         overlay.fill((0, 0, 0, 140))
         screen.blit(overlay, (0, 0))
@@ -305,19 +579,23 @@ def class_select_screen():
         mouse = pygame.mouse.get_pos()
         for cls in classes:
             cx, cy = positions[cls]
-            frame = warrior_preview.get_frame(
-            ) if cls == "Warrior" else hero_imgs[cls]
-            iw, ih = frame.get_size()
-            card_x, card_y, card_w, card_h = cx-10, cy-10, iw+20, ih+40
+            frame = previews[cls].get_frame()
+            _, ih = frame.get_size()
+            card_x, card_y2, card_w, card_h = cx, cy, CARD_W, CARD_H
             is_hovered = card_x < mouse[0] < card_x + \
-                card_w and card_y < mouse[1] < card_y+card_h
-            draw_panel(screen, card_x, card_y, card_w, card_h)
+                card_w and card_y2 < mouse[1] < card_y2+card_h
+            draw_panel(screen, card_x, card_y2, card_w, card_h)
             if is_hovered:
                 pygame.draw.rect(
-                    screen, YELLOW, (card_x, card_y, card_w, card_h), 2, border_radius=6)
-            screen.blit(frame, (cx, cy))
+                    screen, YELLOW, (card_x, card_y2, card_w, card_h), 2, border_radius=6)
+            screen.blit(frame, (cx + 10, cy + 10))
             lbl = font_med.render(cls, True, YELLOW if is_hovered else WHITE)
-            screen.blit(lbl, (cx + iw//2 - lbl.get_width()//2, cy + ih + 6))
+            screen.blit(
+                lbl, (cx + CARD_W//2 - lbl.get_width()//2, cy + ih + 14))
+            for di, line in enumerate(descriptions[cls]):
+                dl = font_small.render(line, True, (200, 200, 200))
+                screen.blit(dl, (cx + CARD_W//2 - dl.get_width() //
+                            2, cy + ih + 36 + di * 18))
         draw_text(screen, "Click a class to begin", font_small,
                   (180, 180, 180), WIDTH//2-100, HEIGHT-50)
         pygame.display.flip()
@@ -329,112 +607,152 @@ def class_select_screen():
             if event.type == pygame.MOUSEBUTTONDOWN:
                 for cls in classes:
                     cx, cy = positions[cls]
-                    iw, ih = DISPLAY_SIZE if cls == "Warrior" else hero_imgs[cls].get_size(
-                    )
-                    card_x, card_y, card_w, card_h = cx-10, cy-10, iw+20, ih+40
-                    if card_x < mouse[0] < card_x+card_w and card_y < mouse[1] < card_y+card_h:
+                    if cx < mouse[0] < cx+CARD_W and cy < mouse[1] < cy+CARD_H:
                         return cls
-
 # ══════════════════════════════════════════════════════════════════════════════
-# SCREEN 2 — Boss fight
+# SCREEN 2 — Stage fight
 # ══════════════════════════════════════════════════════════════════════════════
 
 
-def boss_fight_screen(hero_class, hero_name):
+def spawn_enemies(stage):
+    enemies = []
+    mult = stage.get("wave_mult", 1.0)
+    slots = [
+        (WIDTH - 750, HEIGHT - 620),
+        (WIDTH - 520, HEIGHT - 500),
+        (WIDTH - 750, HEIGHT - 350),
+    ]
+    for i, etype in enumerate(stage["enemies"]):
+        cfg = ENEMY_TYPES[etype]
+        sx, sy = slots[i % len(slots)]
+        sx += random.randint(-30, 30)
+        sy += random.randint(-30, 30)
+        e = Enemy(etype, sx, sy)
+        e.set_stats(int(cfg["hp"] * mult),
+                    (int(cfg["dmg"][0] * mult), int(cfg["dmg"][1] * mult)))
+        enemies.append(e)
+    return enemies
+
+
+def stage_screen(hero_class, hero_name, stage_idx):
+    stage = STAGES[stage_idx]
+    bg_img = STAGE_BGS[stage["bg"]]
+
     stats = CLASS_STATS[hero_class]
     hero_hp = stats["health"]
     hero_max_hp = stats["health"]
-    attacks = stats["attack"]
+    stamina = stats["stamina"]
+    max_stamina = stamina
 
-    boss_hp = BOSS_MAX_HP
-    boss_name = "Elden Lord"
-
-    log = []
-    result = None
-    shake = 0
-
-    # ── attack cooldown ──
-    ATTACK_COOLDOWN = 800   # ms between normal attacks
-    RUN_ATK_COOLDOWN = 1200  # ms between run attacks
+    ATTACK_COOLDOWN = 800
+    RUN_ATK_COOLDOWN = 1200
+    ATTACK_RANGE = 170
     last_attack_time = 0
     last_run_atk_time = 0
 
-    # ── stamina for warrior (used for run attack cost) ──
-    stamina = stats.get("stamina", 260)
-    max_stamina = stamina
-
-    # ── Animator ──
-    anim = None
     direction = "right"
-    if hero_class == "Warrior":
-        anim = Animator(warrior_anims.copy(), default="idle", fps=8)
+    anim = Animator(warrior_anims.copy(), default="idle", fps=8)
+    idle_rows, walk_rows, run_rows = _w_idle_rows, _w_walk_rows, _w_run_rows
+    atk_rows, run_atk_rows = _w_atk_rows,  _w_run_atk_rows
+    walk_atk_rows = _w_walk_atk_rows
+    death_rows = _w_death_rows
+    has_run_attack = True
 
     last_time = pygame.time.get_ticks()
+    log = []
 
     def add_log(msg, color=WHITE):
         log.append((msg, color))
         if len(log) > 5:
             log.pop(0)
 
-    def play_dir(anim_name, rows, one_shot=False):
-        """Play a directional animation using the correct row for current direction."""
-        if anim:
-            frames = dir_frames(rows, direction)
-            anim.play(anim_name, frames=frames, one_shot=one_shot)
+    def play_dir(anim_name, rows_or_frames, one_shot=False, force=False, fps=None):
+        frames = dir_frames(rows_or_frames, direction)
+        anim.play(anim_name, frames=frames, one_shot=one_shot, force=force, fps=fps)
 
     state = {
-        "boss_hp":  boss_hp,
-        "hero_hp":  hero_hp,
-        "stamina":  stamina,
-        "result":   None,
-        "shake":    0,
+        "hero_hp": hero_hp,
+        "stamina": stamina,
+        "result":  None,
+        "shake":   0,
     }
 
-    hero_pos = [120, HEIGHT - 420]
-    WALK_SPEED = 3
-    RUN_SPEED = 6
+    hero_pos = [120, HEIGHT - 450]
+    enemies = spawn_enemies(stage)
 
-    def do_attack(is_run_atk):
-        nonlocal last_attack_time, last_run_atk_time, direction
+    FEET_OFFSET = {
+        "Warrior": 115,
+    }
+    TOP_BORDER_Y = HEIGHT - 700
+    WALK_SPEED = 3
+    RUN_SPEED = 5
+
+    def hero_center():
+        return (hero_pos[0] + DISPLAY_SIZE[0] / 2, hero_pos[1] + DISPLAY_SIZE[1] / 2)
+
+    def hurt_hero(dmg):
+        if state["result"]:
+            return
+        state["hero_hp"] -= dmg
+        state["shake"] = 6
+        add_log(f"Hit for {dmg}!", RED)
+        if state["hero_hp"] <= 0:
+            state["hero_hp"] = 0
+            state["result"] = "lose"
+
+    def do_attack(is_run_atk, is_moving, is_sprinting):
+        nonlocal last_attack_time, last_run_atk_time
         now = pygame.time.get_ticks()
 
-        if is_run_atk:
+        if is_run_atk and has_run_attack:
             if now - last_run_atk_time < RUN_ATK_COOLDOWN:
                 return
             if state["stamina"] < 30:
-                add_log("Not enough stamina for run attack!", YELLOW)
+                add_log("Not enough stamina!", YELLOW)
                 return
             state["stamina"] = max(0, state["stamina"] - 30)
             dmg = random.randint(60, 100)
             last_run_atk_time = now
-            play_dir("run_attack", _run_atk_rows, one_shot=True)
-            add_log(f"Run Attack! {dmg} dmg!", GREEN)
+            anim_name = "run_attack"
+            rows = run_atk_rows
+        elif is_moving and not is_sprinting:
+            if now - last_attack_time < ATTACK_COOLDOWN:
+                return
+            dmg = random.randint(15, 40)
+            last_attack_time = now
+            anim_name = "walk_attack"
+            rows = walk_atk_rows
         else:
             if now - last_attack_time < ATTACK_COOLDOWN:
                 return
             dmg = random.randint(15, 40)
             last_attack_time = now
-            play_dir("attack", _atk_rows, one_shot=True)
-            add_log(f"Attack! {dmg} dmg!", GREEN)
+            anim_name = "attack"
+            rows = atk_rows
 
-        state["boss_hp"] = max(0, state["boss_hp"] - dmg)
+        play_dir(anim_name, rows, one_shot=True, force=True)
+        resolve_attack_hit(dmg)
+
+    def resolve_attack_hit(dmg):
+        hx, hy = hero_center()
+        hit_any = False
+        for e in enemies:
+            if e.dead:
+                continue
+            ex, ey = e.center()
+            dist = ((ex - hx) ** 2 + (ey - hy) ** 2) ** 0.5
+            if dist <= ATTACK_RANGE:
+                e.take_damage(dmg)
+                hit_any = True
         state["shake"] = 8
-        if state["boss_hp"] <= 0:
-            state["result"] = "win"
-            return
-
-        boss_dmg = random.randint(0, 25)
-        state["hero_hp"] -= boss_dmg
-        add_log(f"Boss hits back for {boss_dmg}!", RED)
-        if state["hero_hp"] <= 0:
-            state["result"] = "lose"
-            play_dir("death", _death_rows, one_shot=True)
+        if hit_any:
+            add_log(f"Attack! {dmg} dmg!", GREEN)
         else:
-            play_dir("hurt", _hurt_rows, one_shot=True)
+            add_log("Swing and a miss!", YELLOW)
 
     while True:
         now = pygame.time.get_ticks()
-        dt = now - last_time
+        dt = min(now - last_time, 50)
         last_time = now
 
         keys = pygame.key.get_pressed()
@@ -443,152 +761,166 @@ def boss_fight_screen(hero_class, hero_name):
         moving = False
 
         if not state["result"]:
-            prev_dir = direction
             if keys[pygame.K_a]:
                 hero_pos[0] = max(0, hero_pos[0] - speed)
                 direction = "left"
                 moving = True
             elif keys[pygame.K_d]:
-                hero_pos[0] = min(WIDTH - 220, hero_pos[0] + speed)
+                hero_pos[0] = min(WIDTH - DISPLAY_SIZE[0], hero_pos[0] + speed)
                 direction = "right"
                 moving = True
             if keys[pygame.K_w]:
-                hero_pos[1] = max(0, hero_pos[1] - speed)
+                new_y = hero_pos[1] - speed
+                if new_y + FEET_OFFSET[hero_class] < TOP_BORDER_Y:
+                    new_y = TOP_BORDER_Y - FEET_OFFSET[hero_class]
+                hero_pos[1] = new_y
                 moving = True
                 if not keys[pygame.K_a] and not keys[pygame.K_d]:
                     direction = "up"
             elif keys[pygame.K_s]:
-                hero_pos[1] = min(HEIGHT - 220, hero_pos[1] + speed)
+                hero_pos[1] = min(
+                    HEIGHT - FEET_OFFSET[hero_class], hero_pos[1] + speed)
                 moving = True
                 if not keys[pygame.K_a] and not keys[pygame.K_d]:
                     direction = "down"
-
-            # stamina regen while not sprinting
             if not sprinting:
                 state["stamina"] = min(max_stamina, state["stamina"] + 0.03)
+
+            for e in enemies:
+                e.update(dt, hero_center(), hurt_hero)
+
+            if not state["result"] and all(e.dead and e.dead_done for e in enemies):
+                state["result"] = "cleared"
 
         # ── animation state machine ──
         if anim:
             anim.update(dt)
-            cur = anim.current
-            # only override when not in a one-shot action
-            if cur not in ("attack", "run_attack", "hurt", "death") or anim.done:
-                if state["result"] == "lose":
-                    if cur != "death":
-                        play_dir("death", _death_rows, one_shot=True)
-                elif moving and sprinting:
-                    play_dir("run",  _run_rows,  one_shot=False)
-                elif moving:
-                    play_dir("walk", _walk_rows, one_shot=False)
-                else:
-                    play_dir("idle", _idle_rows, one_shot=False)
 
-        # ── screen shake ──
+            if not anim.locked:
+                if state["result"] == "lose":
+                    if not state.get("death_played"):
+                        play_dir("death", death_rows, one_shot=True, force=True)
+                        state["death_played"] = True
+                elif moving and sprinting:
+                    play_dir("run",  run_rows,  one_shot=False)
+                elif moving:
+                    play_dir("walk", walk_rows, one_shot=False)
+                else:
+                    play_dir("idle", idle_rows, one_shot=False)
+
         ox = random.randint(-5, 5) if state["shake"] > 0 else 0
         oy = random.randint(-4, 4) if state["shake"] > 0 else 0
         if state["shake"] > 0:
             state["shake"] -= 1
 
+        screen.fill((0, 0, 0))
         screen.blit(bg_img, (ox, oy))
         mouse = pygame.mouse.get_pos()
 
-        # ── Boss ──
-        bx_pos = WIDTH - 400 + ox
-        by_pos = HEIGHT - 500 + oy
-        screen.blit(boss_img, (bx_pos, by_pos))
-        draw_text(screen, boss_name, font_med, RED, bx_pos + 10, by_pos - 24)
+        # ── Enemies (back-to-front by y) ──
+        for e in sorted(enemies, key=lambda e: e.pos[1]):
+            e.draw(screen, ox, oy)
 
         # ── Hero ──
         hero_x = hero_pos[0] + ox
         hero_y = hero_pos[1] + oy
-        if hero_class == "Warrior" and anim:
-            screen.blit(anim.get_frame(), (hero_x, hero_y))
-        else:
-            img = hero_imgs[hero_class]
-            if direction == "left":
-                img = pygame.transform.flip(img, True, False)
-            screen.blit(img, (hero_x, hero_y))
-
-        # name above hero, centered
+        screen.blit(anim.get_frame(), (hero_x, hero_y))
         name_w = font_small.size(hero_name)[0]
         draw_text(screen, hero_name, font_small, GREEN,
                   hero_x + DISPLAY_SIZE[0]//2 - name_w//2, hero_y + 40)
 
-        # ── HUD bars ──
-        draw_bar(screen, 20, 50,  300, 18,
-                 state["boss_hp"], BOSS_MAX_HP,  RED,   "Boss HP")
-        draw_bar(screen, 20, 100, 300, 18,
-                 state["hero_hp"], hero_max_hp,  GREEN, "Your HP")
-        draw_bar(screen, 20, 150, 300, 18, int(
-            state["stamina"]), max_stamina, BLUE, "Stamina")
+        # ── Stage name — top center ──
+        stage_lbl = pygame.font.SysFont("Georgia", 20, italic=True).render(
+            f"{stage['name']}  ({stage_idx + 1}/{len(STAGES)})", True, (210, 200, 180))
+        screen.blit(stage_lbl, (WIDTH // 2 - stage_lbl.get_width() // 2, 20))
 
-        # ── Controls hint panel ──
-        hint_x, hint_y = 20, HEIGHT - 160
-        draw_panel(screen, hint_x, hint_y, 360, 140)
-        draw_text(screen, "Controls", font_small, YELLOW,
-                  hint_x+8, hint_y+8, shadow=False)
-        draw_text(screen, "WASD       — Move",           font_small,
-                  WHITE, hint_x+8, hint_y+32,  shadow=False)
-        draw_text(screen, "LShift     — Sprint",         font_small,
-                  WHITE, hint_x+8, hint_y+54,  shadow=False)
-        draw_text(screen, "LClick     — Attack",         font_small,
-                  WHITE, hint_x+8, hint_y+76,  shadow=False)
-        draw_text(screen, "LShift+LClick — Run Attack",  font_small,
-                  WHITE, hint_x+8, hint_y+98,  shadow=False)
-        draw_text(screen, "R          — Recover stamina", font_small,
-                  WHITE, hint_x+8, hint_y+120, shadow=False)
+        # ── Portrait + bars top left ──
+        P_SIZE = 80
+        P_X, P_Y = 16, 16
+        pygame.draw.rect(screen, (20, 20, 25), (P_X-2, P_Y-2,
+                         P_SIZE+4, P_SIZE+4), border_radius=4)
+        pygame.draw.rect(screen, (80, 80, 90), (P_X-2, P_Y-2,
+                         P_SIZE+4, P_SIZE+4), 2, border_radius=4)
+        portrait = portrait_imgs.get(hero_class)
+        if portrait:
+            screen.blit(portrait, (P_X, P_Y))
 
-        # ── Battle log ──
-        log_x, log_y = WIDTH - 500, HEIGHT - 220
-        draw_panel(screen, log_x, log_y, 480, 200)
-        draw_text(screen, "Battle Log", font_small,
-                  YELLOW, log_x+8, log_y+6, shadow=False)
-        for li, (msg, col) in enumerate(log):
-            draw_text(screen, msg, font_small, col, log_x +
-                      8, log_y+28+li*32, shadow=False)
+        BAR_X, BAR_W, BAR_H, BAR_GAP = P_X + P_SIZE + 10, 260, 12, 36
 
-        # ── Stamina warning ──
+        def draw_hud_bar(x, y, w, h, val, max_val, color, label):
+            pygame.draw.rect(screen, (15, 15, 15),
+                             (x, y, w, h), border_radius=3)
+            fill = int(w * max(0, val) / max_val)
+            pygame.draw.rect(screen, color, (x, y, fill, h), border_radius=3)
+            pygame.draw.rect(screen, (min(color[0]+60, 255), min(color[1]+60, 255), min(color[2]+60, 255)),
+                             (x, y, fill, h//3), border_radius=3)
+            pygame.draw.rect(screen, (70, 70, 80),
+                             (x, y, w, h), 1, border_radius=3)
+            lbl = font_small.render(
+                f"{label}  {max(0, int(val))}/{max_val}", True, (200, 200, 200))
+            screen.blit(lbl, (x, y - 16))
+
+        draw_hud_bar(BAR_X, P_Y+18,         BAR_W, BAR_H,
+                     state["hero_hp"],      hero_max_hp, (180, 40, 40),  "HP")
+        draw_hud_bar(BAR_X, P_Y+18+BAR_GAP, BAR_W, BAR_H,
+                     int(state["stamina"]), max_stamina, (40, 160, 200), "Stamina")
+
+        # ── Low stamina warning ──
         if state["stamina"] <= 10:
             draw_text(screen, "LOW STAMINA — press R to recover!",
-                      font_small, YELLOW, 20, HEIGHT - 200)
+                      font_small, YELLOW, 16, P_Y + P_SIZE + 10)
 
         # ── Result overlay ──
         if state["result"]:
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
             overlay.fill((0, 0, 0, 160))
             screen.blit(overlay, (0, 0))
-            if state["result"] == "win":
-                draw_text(screen, "VICTORY!",
-                          font_big, YELLOW, WIDTH//2-80,  HEIGHT//2-30)
-                draw_text(screen, "You defeated the Elden Lord!",
-                          font_med, WHITE,  WIDTH//2-150, HEIGHT//2+20)
+            if state["result"] == "cleared":
+                draw_text(screen, "STAGE CLEAR!",
+                          font_big, YELLOW, WIDTH//2-110,  HEIGHT//2-30)
+                if stage_idx + 1 < len(STAGES):
+                    draw_text(screen, "Press ENTER to continue",
+                              font_med, WHITE,  WIDTH//2-160, HEIGHT//2+20)
+                else:
+                    draw_text(screen, "You cleared every stage!",
+                              font_med, WHITE,  WIDTH//2-160, HEIGHT//2+20)
+                    draw_text(screen, "Press ENTER to finish",
+                              font_small, (180, 180, 180), WIDTH//2-100, HEIGHT//2+50)
             else:
                 draw_text(screen, "DEFEATED...",
                           font_big, RED,   WIDTH//2-90,  HEIGHT//2-30)
-                draw_text(screen, "The Elden Lord has defeated you!",
-                          font_med, WHITE, WIDTH//2-150, HEIGHT//2+20)
-            draw_text(screen, "Press ESC to quit", font_small,
+                draw_text(screen, "Press ENTER to retry the stage",
+                          font_med, WHITE, WIDTH//2-190, HEIGHT//2+20)
+            draw_text(screen, "Press ESC for menu", font_small,
                       (180, 180, 180), WIDTH//2-80, HEIGHT//2+70)
 
         pygame.display.flip()
         clock.tick(60)
 
-        # ── Events ──
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 pygame.quit()
                 sys.exit()
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
-                    pygame.quit()
-                    sys.exit()
+                    choice = pause_menu()
+                    if choice == "Exit Game":
+                        pygame.quit()
+                        sys.exit()
+                    elif choice == "Options":
+                        options_menu()
+                    elif choice == "Change Class":
+                        return "change_class"
                 if event.key == pygame.K_r and not state["result"]:
                     state["stamina"] = min(max_stamina, state["stamina"] + 60)
-                    add_log("Recovered stamina!", BLUE)
+                if event.key == pygame.K_RETURN and state["result"] == "cleared":
+                    return "next"
+                if event.key == pygame.K_RETURN and state["result"] == "lose":
+                    return "retry"
             if event.type == pygame.MOUSEBUTTONDOWN:
-                if event.button == 1 and not state["result"]:  # left click
-                    is_run = keys[pygame.K_LSHIFT]
-                    do_attack(is_run_atk=is_run)
+                if event.button == 1 and not state["result"]:
+                    do_attack(is_run_atk=keys[pygame.K_LSHIFT],
+                              is_moving=moving, is_sprinting=sprinting)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -596,5 +928,17 @@ def boss_fight_screen(hero_class, hero_name):
 # ══════════════════════════════════════════════════════════════════════════════
 hero_name = name_input_screen()
 chosen_class = class_select_screen()
-boss_fight_screen(chosen_class, hero_name)
+stage_idx = 0
+while True:
+    result = stage_screen(chosen_class, hero_name, stage_idx)
+    if result == "change_class":
+        chosen_class = class_select_screen()
+    elif result == "retry":
+        continue
+    elif result == "next":
+        stage_idx += 1
+        if stage_idx >= len(STAGES):
+            break
+    else:
+        break
 pygame.quit()
