@@ -85,6 +85,12 @@ def dir_frames(rows, direction):
     return rows[0]
 
 
+def vamp_dir_frames(rows, direction):
+    idx = {"down": 0, "up": 1, "left": 2, "right": 3}.get(direction, 0)
+    if idx < len(rows):
+        return rows[idx]
+    return rows[0]
+
 
 def resolve_path(path):
     if os.path.exists(path):
@@ -180,9 +186,9 @@ STAGE_BGS = {key: load_img(path, (WIDTH, HEIGHT))
 STAGES = [
     {"name": "Dead Forest",  "bg": "dead_forest",
      "enemies": ["skeleton_archer", "skeleton_spearman", "skeleton_warrior"], "wave_mult": 1.0},
-    {"name": "Terrace",      "bg": "terrace",
-     "enemies": ["skeleton_archer", "skeleton_spearman", "skeleton_warrior"], "wave_mult": 1.4},
     {"name": "Castle",       "bg": "castle",
+     "enemies": ["skeleton_archer", "skeleton_spearman", "skeleton_warrior"], "wave_mult": 1.4},
+    {"name": "Terrace",      "bg": "terrace",
      "enemies": ["knight1", "knight2", "knight3"], "wave_mult": 1.0},
     {"name": "Throne Room",  "bg": "throne_room",
      "enemies": ["knight1", "knight2", "knight3"], "wave_mult": 1.4, "boss": "vampire"},
@@ -264,12 +270,12 @@ _w_death_rows = load_sheet_all_rows(
 # ── Vampire boss (4-directional sheets, same layout style as the Swordsman) ──
 VAMPIRE_DISPLAY = (230, 230)
 VAMPIRE_SHEETS = {
-    "idle":   ("assets/Vampire/Vampires2_Idle_with_shadow.png",   4,  4),
-    "walk":   ("assets/Vampire/Vampires2_Walk_with_shadow.png",   6,  4),
-    "run":    ("assets/Vampire/Vampires2_Run_with_shadow.png",    8,  4),
-    "attack": ("assets/Vampire/Vampires2_Attack_with_shadow.png", 12, 4),
-    "hurt":   ("assets/Vampire/Vampires2_Hurt_with_shadow.png",   4,  4),
-    "dead":   ("assets/Vampire/Vampires2_Death_with_shadow.png",  11, 4),
+    "idle":   ("assets/vampire/Vampires2_Idle_with_shadow.png",   4,  4),
+    "walk":   ("assets/vampire/Vampires2_Walk_with_shadow.png",   6,  4),
+    "run":    ("assets/vampire/Vampires2_Run_with_shadow.png",    8,  4),
+    "attack": ("assets/vampire/Vampires2_Attack_with_shadow.png", 12, 4),
+    "hurt":   ("assets/vampire/Vampires2_Hurt_with_shadow.png",   4,  4),
+    "dead":   ("assets/vampire/Vampires2_Death_with_shadow.png",  11, 4),
 }
 VAMPIRE_ANIMS = {
     name: load_sheet_all_rows(path, cols, rows, VAMPIRE_DISPLAY)
@@ -405,7 +411,7 @@ class Enemy:
     def _frames(self):
         if self.directional:
             rows = VAMPIRE_ANIMS.get(self.state, VAMPIRE_ANIMS["idle"])
-            return dir_frames(rows, self.direction)
+            return vamp_dir_frames(rows, self.direction)
         side = "left" if self.facing_left else "right"
         anims = ENEMY_ANIM_SETS[self.etype][side]
         return anims.get(self.state, anims["idle"])
@@ -491,7 +497,7 @@ class Enemy:
             pygame.draw.rect(screen, (30, 10, 10), (bar_x, bar_y, bar_w, 6))
             fill_w = int(bar_w * self.hp / self.max_hp)
             pygame.draw.rect(screen, (200, 50, 50),
-                              (bar_x, bar_y, fill_w, 6))
+                             (bar_x, bar_y, fill_w, 6))
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -565,8 +571,10 @@ def options_menu():
                   WIDTH//2 - 220, HEIGHT//2 - 110)
         for i, (key, action) in enumerate(controls):
             row_y = HEIGHT//2 - 70 + i * 26
-            draw_text(screen, key,    font_small, WHITE, WIDTH//2 - 220, row_y, shadow=False)
-            draw_text(screen, action, font_small, (200, 200, 200), WIDTH//2 - 20, row_y, shadow=False)
+            draw_text(screen, key,    font_small, WHITE,
+                      WIDTH//2 - 220, row_y, shadow=False)
+            draw_text(screen, action, font_small, (200, 200, 200),
+                      WIDTH//2 - 20, row_y, shadow=False)
         mouse = pygame.mouse.get_pos()
         hovered = btn_x < mouse[0] < btn_x + \
             btn_w and btn_y < mouse[1] < btn_y + btn_h
@@ -770,7 +778,8 @@ def stage_screen(hero_class, hero_name, stage_idx):
 
     def play_dir(anim_name, rows_or_frames, one_shot=False, force=False, fps=None):
         frames = dir_frames(rows_or_frames, direction)
-        anim.play(anim_name, frames=frames, one_shot=one_shot, force=force, fps=fps)
+        anim.play(anim_name, frames=frames,
+                  one_shot=one_shot, force=force, fps=fps)
 
     state = {
         "hero_hp": hero_hp,
@@ -914,7 +923,8 @@ def stage_screen(hero_class, hero_name, stage_idx):
             if not anim.locked:
                 if state["result"] == "lose":
                     if not state.get("death_played"):
-                        play_dir("death", death_rows, one_shot=True, force=True)
+                        play_dir("death", death_rows,
+                                 one_shot=True, force=True)
                         state["death_played"] = True
                 elif moving and sprinting:
                     play_dir("run",  run_rows,  one_shot=False)
