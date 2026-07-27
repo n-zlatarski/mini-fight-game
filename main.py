@@ -185,7 +185,7 @@ STAGES = [
     {"name": "Castle",       "bg": "castle",
      "enemies": ["knight1", "knight2", "knight3"], "wave_mult": 1.0},
     {"name": "Throne Room",  "bg": "throne_room",
-     "enemies": ["knight1", "knight2", "knight3"], "wave_mult": 1.4},
+     "enemies": ["knight1", "knight2", "knight3"], "wave_mult": 1.4, "boss": "vampire"},
 ]
 
 # ── Enemy types ───────────────────────────────────────────────────────────────
@@ -197,6 +197,11 @@ ENEMY_TYPES = {
     "skeleton_spearman": dict(folder="assets/Skeleton_Spearman", hp=50, dmg=(8, 14),  speed=1.6, display=(185, 185)),
     "skeleton_warrior":  dict(folder="assets/Skeleton_Warrior",  hp=55, dmg=(9, 16),  speed=1.7, display=(185, 185)),
 }
+# Vampire boss uses a separate 4-directional sheet pipeline (see below,
+# next to the Warrior sheets) since its sprite pack is laid out like the
+# Swordsman's, not like the single-row knight/skeleton packs.
+VAMPIRE_STATS = dict(hp=220, dmg=(14, 22), speed=1.7)
+
 ENEMY_ANIM_FILES = {
     "idle": "Idle.png", "walk": "Walk.png", "attack": "Attack_1.png",
     "hurt": "Hurt.png", "dead": "Dead.png",
@@ -255,6 +260,21 @@ _w_hurt_rows = load_sheet_all_rows(
     "assets/Swordsman/Swordsman_lvl3_Hurt_with_shadow.png",          5, 4, DISPLAY_SIZE)
 _w_death_rows = load_sheet_all_rows(
     "assets/Swordsman/Swordsman_lvl3_Death_with_shadow.png",         7, 4, DISPLAY_SIZE)
+
+# ── Vampire boss (4-directional sheets, same layout style as the Swordsman) ──
+VAMPIRE_DISPLAY = (230, 230)
+VAMPIRE_SHEETS = {
+    "idle":   ("assets/Vampire/Vampires2_Idle_with_shadow.png",   4,  4),
+    "walk":   ("assets/Vampire/Vampires2_Walk_with_shadow.png",   6,  4),
+    "run":    ("assets/Vampire/Vampires2_Run_with_shadow.png",    8,  4),
+    "attack": ("assets/Vampire/Vampires2_Attack_with_shadow.png", 12, 4),
+    "hurt":   ("assets/Vampire/Vampires2_Hurt_with_shadow.png",   4,  4),
+    "dead":   ("assets/Vampire/Vampires2_Death_with_shadow.png",  11, 4),
+}
+VAMPIRE_ANIMS = {
+    name: load_sheet_all_rows(path, cols, rows, VAMPIRE_DISPLAY)
+    for name, (path, cols, rows) in VAMPIRE_SHEETS.items()
+}
 
 # ── Portraits ─────────────────────────────────────────────────────────────────
 portrait_imgs = {
@@ -351,33 +371,43 @@ class Enemy:
     HURT_DURATION = 300
 
     def __init__(self, etype, x, y):
-        cfg = ENEMY_TYPES[etype]
         self.etype = etype
         self.pos = [x, y]
-        self.display = ENEMY_CANVAS_SIZE[etype]
-        self.hp = cfg["hp"]
-        self.max_hp = cfg["hp"]
-        self.dmg_range = cfg["dmg"]
-        self.speed = cfg["speed"]
+        self.directional = (etype == "vampire")
+        if self.directional:
+            self.display = VAMPIRE_DISPLAY
+            self.hp = VAMPIRE_STATS["hp"]
+            self.max_hp = VAMPIRE_STATS["hp"]
+            self.dmg_range = VAMPIRE_STATS["dmg"]
+            self.speed = VAMPIRE_STATS["speed"]
+            self.direction = "down"
+        else:
+            cfg = ENEMY_TYPES[etype]
+            self.display = ENEMY_CANVAS_SIZE[etype]
+            self.hp = cfg["hp"]
+            self.max_hp = cfg["hp"]
+            self.dmg_range = cfg["dmg"]
+            self.speed = cfg["speed"]
+            self.facing_left = True
         self.state = "idle"
         self.frame_idx = 0.0
-        self.facing_left = True
         self.attack_cd = random.randint(0, 400)
         self.hurt_timer = 0
         self.dead = False
         self.dead_done = False
+        self.is_boss = False
 
     def set_stats(self, hp, dmg_range):
         self.hp = hp
         self.max_hp = hp
         self.dmg_range = dmg_range
 
-    def _anims(self):
-        side = "left" if self.facing_left else "right"
-        return ENEMY_ANIM_SETS[self.etype][side]
-
     def _frames(self):
-        anims = self._anims()
+        if self.directional:
+            rows = VAMPIRE_ANIMS.get(self.state, VAMPIRE_ANIMS["idle"])
+            return dir_frames(rows, self.direction)
+        side = "left" if self.facing_left else "right"
+        anims = ENEMY_ANIM_SETS[self.etype][side]
         return anims.get(self.state, anims["idle"])
 
     def center(self):
@@ -421,7 +451,13 @@ class Enemy:
         dx, dy = hx - ex, hy - ey
         dist = (dx * dx + dy * dy) ** 0.5
         if dist > 4:
-            self.facing_left = dx < 0
+            if self.directional:
+                if abs(dx) > abs(dy):
+                    self.direction = "left" if dx < 0 else "right"
+                else:
+                    self.direction = "up" if dy < 0 else "down"
+            else:
+                self.facing_left = dx < 0
 
         if self.attack_cd > 0:
             self.attack_cd -= dt
@@ -448,7 +484,7 @@ class Enemy:
         frame = frames[idx]
         x, y = self.pos[0] + ox, self.pos[1] + oy
         screen.blit(frame, (x, y))
-        if not self.dead:
+        if not self.dead and not self.is_boss:
             bar_w = 64
             bar_x = x + self.display[0] / 2 - bar_w / 2
             bar_y = y - 14
@@ -741,6 +777,7 @@ def stage_screen(hero_class, hero_name, stage_idx):
         "stamina": stamina,
         "result":  None,
         "shake":   0,
+        "boss_spawned": False,
     }
 
     hero_pos = [120, HEIGHT - 450]
@@ -855,8 +892,20 @@ def stage_screen(hero_class, hero_name, stage_idx):
             for e in enemies:
                 e.update(dt, hero_center(), hurt_hero)
 
-            if not state["result"] and all(e.dead and e.dead_done for e in enemies):
-                state["result"] = "cleared"
+            if not state["result"] and enemies and all(e.dead and e.dead_done for e in enemies):
+                boss_type = stage.get("boss")
+                if boss_type and not state["boss_spawned"]:
+                    boss_cfg = VAMPIRE_STATS if boss_type == "vampire" else ENEMY_TYPES[boss_type]
+                    mult = stage.get("wave_mult", 1.0)
+                    boss = Enemy(boss_type, WIDTH - 640, HEIGHT - 520)
+                    boss.set_stats(int(boss_cfg["hp"] * mult),
+                                   (int(boss_cfg["dmg"][0] * mult), int(boss_cfg["dmg"][1] * mult)))
+                    boss.is_boss = True
+                    enemies.append(boss)
+                    state["boss_spawned"] = True
+                    add_log("The Vampire emerges!", RED)
+                else:
+                    state["result"] = "cleared"
 
         # ── animation state machine ──
         if anim:
@@ -899,6 +948,23 @@ def stage_screen(hero_class, hero_name, stage_idx):
         stage_lbl = pygame.font.SysFont("Georgia", 20, italic=True).render(
             f"{stage['name']}  ({stage_idx + 1}/{len(STAGES)})", True, (210, 200, 180))
         screen.blit(stage_lbl, (WIDTH // 2 - stage_lbl.get_width() // 2, 20))
+
+        # ── Boss HP bar — top center, below stage name ──
+        boss_enemy = next((e for e in enemies if e.is_boss), None)
+        if boss_enemy is not None:
+            boss_bar_w = 480
+            boss_bar_x = WIDTH // 2 - boss_bar_w // 2
+            boss_bar_y = 46
+            name_lbl = font_med.render("VAMPIRE", True, (230, 60, 60))
+            screen.blit(
+                name_lbl, (WIDTH // 2 - name_lbl.get_width() // 2, boss_bar_y - 26))
+            pygame.draw.rect(screen, (20, 5, 5),
+                             (boss_bar_x, boss_bar_y, boss_bar_w, 16), border_radius=3)
+            fw = int(boss_bar_w * max(0, boss_enemy.hp) / boss_enemy.max_hp)
+            pygame.draw.rect(screen, (170, 20, 30),
+                             (boss_bar_x, boss_bar_y, fw, 16), border_radius=3)
+            pygame.draw.rect(screen, (90, 90, 100), (boss_bar_x,
+                             boss_bar_y, boss_bar_w, 16), 2, border_radius=3)
 
         # ── Portrait + bars top left ──
         P_SIZE = 80
