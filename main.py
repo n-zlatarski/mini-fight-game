@@ -1,6 +1,7 @@
 import pygame
 import sys
 import random
+import os
 
 pygame.init()
 
@@ -84,10 +85,29 @@ def dir_frames(rows, direction):
     return rows[0]
 
 
-# ── Side-view sheet loader (enemies: single row, 128px square frames) ───────
+
+def resolve_path(path):
+    if os.path.exists(path):
+        return path
+    folder, fname = os.path.split(path)
+    candidates = [
+        os.path.join(folder, fname.replace("_", " ")),
+        os.path.join(folder, fname.replace(" ", "_")),
+        os.path.join(folder, fname.replace("_", "")),
+    ]
+    for c in candidates:
+        if os.path.exists(c):
+            return c
+    # try case-insensitive match within the folder as a last resort
+    if os.path.isdir(folder):
+        for entry in os.listdir(folder):
+            if entry.lower() == fname.lower():
+                return os.path.join(folder, entry)
+    return path
 
 
-def load_side_sheet(path, display_size, frame_size=128):
+def load_side_sheet_raw(path, frame_size=128):
+    path = resolve_path(path)
     try:
         sheet = pygame.image.load(path).convert_alpha()
         sw, sh = sheet.get_size()
@@ -97,14 +117,47 @@ def load_side_sheet(path, display_size, frame_size=128):
             frame_surf = pygame.Surface((frame_size, sh), pygame.SRCALPHA)
             frame_surf.blit(sheet, (0, 0), pygame.Rect(
                 i * frame_size, 0, frame_size, sh))
-            scaled = pygame.transform.scale(frame_surf, display_size)
-            frames.append(scaled)
+            frames.append(frame_surf)
         return frames
     except Exception as e:
         print(f"FAILED to load {path}: {e}")
-        surf = pygame.Surface(display_size, pygame.SRCALPHA)
+        surf = pygame.Surface((frame_size, frame_size), pygame.SRCALPHA)
         surf.fill((180, 60, 200, 200))
         return [surf]
+
+
+def _frame_bbox(surface):
+    mask = pygame.mask.from_surface(surface)
+    rects = mask.get_bounding_rects()
+    if not rects:
+        return None
+    r = rects[0]
+    for rr in rects[1:]:
+        r = r.union(rr)
+    return r
+
+
+def union_bbox(frame_lists, fallback_size):
+    result = None
+    for frames in frame_lists:
+        for f in frames:
+            b = _frame_bbox(f)
+            if b is None:
+                continue
+            result = b if result is None else result.union(b)
+    if result is None:
+        return pygame.Rect(0, 0, *fallback_size)
+    return result
+
+
+def crop_and_fit_height(frame, crop_rect, target_h):
+    cropped = pygame.Surface(
+        (crop_rect.width, crop_rect.height), pygame.SRCALPHA)
+    cropped.blit(frame, (0, 0), crop_rect)
+    scale = target_h / max(1, crop_rect.height)
+    new_w = max(1, round(crop_rect.width * scale))
+    new_h = max(1, round(crop_rect.height * scale))
+    return pygame.transform.scale(cropped, (new_w, new_h))
 
 
 def flip_frames(frames):
@@ -137,12 +190,12 @@ STAGES = [
 
 # ── Enemy types ───────────────────────────────────────────────────────────────
 ENEMY_TYPES = {
-    "knight1":           dict(folder="assets/Knight_1",           hp=70, dmg=(10, 18), speed=1.8, display=(190, 190)),
-    "knight2":           dict(folder="assets/Knight_2",           hp=70, dmg=(10, 18), speed=1.8, display=(190, 190)),
-    "knight3":           dict(folder="assets/Knight_3",           hp=70, dmg=(10, 18), speed=1.8, display=(190, 190)),
-    "skeleton_archer":   dict(folder="assets/Skeleton_Archer",   hp=40, dmg=(6, 12),  speed=1.4, display=(170, 170)),
-    "skeleton_spearman": dict(folder="assets/Skeleton_Spearman", hp=50, dmg=(8, 14),  speed=1.6, display=(180, 180)),
-    "skeleton_warrior":  dict(folder="assets/Skeleton_Warrior",  hp=55, dmg=(9, 16),  speed=1.7, display=(180, 180)),
+    "knight1":           dict(folder="assets/Knight_1",           hp=70, dmg=(10, 18), speed=1.8, display=(195, 195)),
+    "knight2":           dict(folder="assets/Knight_2",           hp=70, dmg=(10, 18), speed=1.8, display=(195, 195)),
+    "knight3":           dict(folder="assets/Knight_3",           hp=70, dmg=(10, 18), speed=1.8, display=(195, 195)),
+    "skeleton_archer":   dict(folder="assets/Skeleton_Archer",   hp=40, dmg=(6, 12),  speed=1.4, display=(180, 180)),
+    "skeleton_spearman": dict(folder="assets/Skeleton_Spearman", hp=50, dmg=(8, 14),  speed=1.6, display=(185, 185)),
+    "skeleton_warrior":  dict(folder="assets/Skeleton_Warrior",  hp=55, dmg=(9, 16),  speed=1.7, display=(185, 185)),
 }
 ENEMY_ANIM_FILES = {
     "idle": "Idle.png", "walk": "Walk.png", "attack": "Attack_1.png",
@@ -150,13 +203,26 @@ ENEMY_ANIM_FILES = {
 }
 # Each entry: {"right": {anim_name: [frames]}, "left": {anim_name: [frames]}}
 ENEMY_ANIM_SETS = {}
+ENEMY_CANVAS_SIZE = {}
 for _etype, _cfg in ENEMY_TYPES.items():
-    _right = {}
+    _raw = {}
     for _name, _fname in ENEMY_ANIM_FILES.items():
         _path = f"{_cfg['folder']}/{_fname}"
-        _right[_name] = load_side_sheet(_path, _cfg["display"])
+        _raw[_name] = load_side_sheet_raw(_path)
+    # Crop out the empty padding baked into each 128x128 cell, using the
+    # union bbox across EVERY animation (idle/walk/attack/hurt/dead) so a
+    # weapon swing never gets clipped. Scale by height only (not
+    # width-constrained) so there's no letterboxing shrink either — a
+    # wide attack swing just produces a wider frame, which is correct.
+    _crop = union_bbox(_raw.values(), fallback_size=(128, 128))
+    _target_h = _cfg["display"][1]
+    _right = {
+        _name: [crop_and_fit_height(f, _crop, _target_h) for f in _frames]
+        for _name, _frames in _raw.items()
+    }
     _left = {_name: flip_frames(_frames) for _name, _frames in _right.items()}
     ENEMY_ANIM_SETS[_etype] = {"right": _right, "left": _left}
+    ENEMY_CANVAS_SIZE[_etype] = _right["idle"][0].get_size()
 
 # ── Warrior sheets (256x256, 4 rows) ─────────────────────────────────────────
 WARRIOR_SHEETS = {
@@ -288,7 +354,7 @@ class Enemy:
         cfg = ENEMY_TYPES[etype]
         self.etype = etype
         self.pos = [x, y]
-        self.display = cfg["display"]
+        self.display = ENEMY_CANVAS_SIZE[etype]
         self.hp = cfg["hp"]
         self.max_hp = cfg["hp"]
         self.dmg_range = cfg["dmg"]
