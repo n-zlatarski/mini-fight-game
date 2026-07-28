@@ -2,6 +2,7 @@ import pygame
 import sys
 import random
 import os
+import math
 
 pygame.init()
 
@@ -199,7 +200,7 @@ ENEMY_TYPES = {
     "knight1":           dict(folder="assets/Knight_1",           hp=70, dmg=(10, 18), speed=1.8, display=(195, 195)),
     "knight2":           dict(folder="assets/Knight_2",           hp=70, dmg=(10, 18), speed=1.8, display=(195, 195)),
     "knight3":           dict(folder="assets/Knight_3",           hp=70, dmg=(10, 18), speed=1.8, display=(195, 195)),
-    "skeleton_archer":   dict(folder="assets/Skeleton_Archer",   hp=40, dmg=(6, 12),  speed=1.4, display=(180, 180)),
+    "skeleton_archer":   dict(folder="assets/Skeleton_Archer",   hp=40, dmg=(6, 12),  speed=1.4, display=(180, 180), ranged=True, atk_range=520),
     "skeleton_spearman": dict(folder="assets/Skeleton_Spearman", hp=50, dmg=(8, 14),  speed=1.6, display=(185, 185)),
     "skeleton_warrior":  dict(folder="assets/Skeleton_Warrior",  hp=55, dmg=(9, 16),  speed=1.7, display=(185, 185)),
 }
@@ -234,6 +235,8 @@ for _etype, _cfg in ENEMY_TYPES.items():
     _left = {_name: flip_frames(_frames) for _name, _frames in _right.items()}
     ENEMY_ANIM_SETS[_etype] = {"right": _right, "left": _left}
     ENEMY_CANVAS_SIZE[_etype] = _right["idle"][0].get_size()
+
+ARROW_IMG = load_img("assets/Skeleton_Archer/Arrow.png", (56, 20))
 
 # ── Warrior sheets (256x256, 4 rows) ─────────────────────────────────────────
 WARRIOR_SHEETS = {
@@ -370,6 +373,36 @@ class Animator:
 # ══════════════════════════════════════════════════════════════════════════════
 
 
+class Projectile:
+    SPEED = 9
+    MAX_LIFETIME = 3000
+
+    def __init__(self, x, y, target_x, target_y, dmg):
+        self.pos = [x, y]
+        dx, dy = target_x - x, target_y - y
+        dist = max(1.0, (dx * dx + dy * dy) ** 0.5)
+        self.vel = [self.SPEED * dx / dist, self.SPEED * dy / dist]
+        self.dmg = dmg
+        self.alive = True
+        self.age = 0
+        angle = -math.degrees(math.atan2(dy, dx))
+        self.image = pygame.transform.rotate(ARROW_IMG, angle)
+
+    def update(self, dt):
+        self.pos[0] += self.vel[0] * (dt / 16.0)
+        self.pos[1] += self.vel[1] * (dt / 16.0)
+        self.age += dt
+        if self.age > self.MAX_LIFETIME:
+            self.alive = False
+        if not (-100 <= self.pos[0] <= WIDTH + 100 and -100 <= self.pos[1] <= HEIGHT + 100):
+            self.alive = False
+
+    def draw(self, screen, ox, oy):
+        rect = self.image.get_rect(
+            center=(self.pos[0] + ox, self.pos[1] + oy))
+        screen.blit(self.image, rect)
+
+
 class Enemy:
     ATTACK_RANGE = 110
     ATTACK_COOLDOWN = 1000
@@ -387,6 +420,8 @@ class Enemy:
             self.dmg_range = VAMPIRE_STATS["dmg"]
             self.speed = VAMPIRE_STATS["speed"]
             self.direction = "down"
+            self.ranged = False
+            self.atk_range = self.ATTACK_RANGE
         else:
             cfg = ENEMY_TYPES[etype]
             self.display = ENEMY_CANVAS_SIZE[etype]
@@ -395,6 +430,8 @@ class Enemy:
             self.dmg_range = cfg["dmg"]
             self.speed = cfg["speed"]
             self.facing_left = True
+            self.ranged = cfg.get("ranged", False)
+            self.atk_range = cfg.get("atk_range", self.ATTACK_RANGE)
         self.state = "idle"
         self.frame_idx = 0.0
         self.attack_cd = random.randint(0, 400)
@@ -433,7 +470,7 @@ class Enemy:
             self.hurt_timer = self.HURT_DURATION
             self.frame_idx = 0
 
-    def update(self, dt, hero_center, on_hit_hero):
+    def update(self, dt, hero_center, on_hit_hero, spawn_projectile=None):
         if self.dead:
             frames = self._frames()
             self.frame_idx += dt * self.FPS / 1000
@@ -468,11 +505,14 @@ class Enemy:
         if self.attack_cd > 0:
             self.attack_cd -= dt
 
-        if dist <= self.ATTACK_RANGE:
+        if dist <= self.atk_range:
             self.state = "attack"
             if self.attack_cd <= 0:
                 self.attack_cd = self.ATTACK_COOLDOWN
-                on_hit_hero(random.randint(*self.dmg_range))
+                if self.ranged and spawn_projectile is not None:
+                    spawn_projectile(self, hero_center)
+                elif not self.ranged:
+                    on_hit_hero(random.randint(*self.dmg_range))
         else:
             self.state = "walk"
             if dist > 0:
@@ -791,6 +831,7 @@ def stage_screen(hero_class, hero_name, stage_idx):
 
     hero_pos = [120, HEIGHT - 450]
     enemies = spawn_enemies(stage)
+    projectiles = []
 
     FEET_OFFSET = {
         "Warrior": 115,
@@ -898,8 +939,25 @@ def stage_screen(hero_class, hero_name, stage_idx):
             if not sprinting:
                 state["stamina"] = min(max_stamina, state["stamina"] + 0.03)
 
+            def _spawn_projectile(enemy, target_center):
+                ex, ey = enemy.center()
+                dmg = random.randint(*enemy.dmg_range)
+                projectiles.append(Projectile(
+                    ex, ey, target_center[0], target_center[1], dmg))
+
             for e in enemies:
-                e.update(dt, hero_center(), hurt_hero)
+                e.update(dt, hero_center(), hurt_hero,
+                         spawn_projectile=_spawn_projectile)
+
+            hx, hy = hero_center()
+            for p in projectiles:
+                p.update(dt)
+                if p.alive:
+                    dist = ((p.pos[0] - hx) ** 2 + (p.pos[1] - hy) ** 2) ** 0.5
+                    if dist <= 50:
+                        hurt_hero(p.dmg)
+                        p.alive = False
+            projectiles[:] = [p for p in projectiles if p.alive]
 
             if not state["result"] and enemies and all(e.dead and e.dead_done for e in enemies):
                 boss_type = stage.get("boss")
@@ -945,6 +1003,10 @@ def stage_screen(hero_class, hero_name, stage_idx):
         # ── Enemies (back-to-front by y) ──
         for e in sorted(enemies, key=lambda e: e.pos[1]):
             e.draw(screen, ox, oy)
+
+        # ── Projectiles ──
+        for p in projectiles:
+            p.draw(screen, ox, oy)
 
         # ── Hero ──
         hero_x = hero_pos[0] + ox
