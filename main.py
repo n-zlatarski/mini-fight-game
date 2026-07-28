@@ -678,9 +678,9 @@ def name_input_screen():
         overlay.fill((0, 0, 0, 150))
         screen.blit(overlay, (0, 0))
         draw_text(screen, "Final Cut", font_big,
-                  YELLOW, WIDTH//2 - 280, HEIGHT//2 - 180)
+                  YELLOW, WIDTH//2 - 70, HEIGHT//2 - 180)
         draw_text(screen, "Enter your name:", font_med,
-                  WHITE, WIDTH//2 - 190, HEIGHT//2 - 80)
+                  WHITE, WIDTH//2 - 150, HEIGHT//2 - 100)
         box_w, box_h = 400, 55
         box_x = WIDTH//2 - box_w//2
         box_y = HEIGHT//2 - 20
@@ -740,7 +740,7 @@ def class_select_screen():
     last_time = pygame.time.get_ticks()
     while True:
         now = pygame.time.get_ticks()
-        dt = min(now - last_time, 50)  # cap so huge dt can't skip animations
+        dt = min(now - last_time, 50)
         last_time = pygame.time.get_ticks()
         for p in previews.values():
             p.update(dt)
@@ -749,9 +749,9 @@ def class_select_screen():
         overlay.fill((0, 0, 0, 140))
         screen.blit(overlay, (0, 0))
         draw_text(screen, "Final Cut", font_big,
-                  YELLOW, WIDTH//2 - 280, 60)
+                  YELLOW, WIDTH//2 - 70, 60)
         draw_text(screen, "Choose your class:",
-                  font_med, WHITE, WIDTH//2 - 110, 110)
+                  font_med, WHITE, WIDTH//2 - 70, 110)
         mouse = pygame.mouse.get_pos()
         for cls in classes:
             cx, cy = positions[cls]
