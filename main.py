@@ -93,7 +93,6 @@ def vamp_dir_frames(rows, direction):
     return rows[0]
 
 
-
 def resolve_path(path):
     if os.path.exists(path):
         return path
@@ -189,9 +188,9 @@ STAGES = [
     {"name": "Dead Forest",  "bg": "dead_forest",
      "enemies": ["skeleton_archer", "skeleton_spearman", "skeleton_warrior"], "wave_mult": 1.0},
     {"name": "Castle",       "bg": "castle",
-     "enemies": ["knight1", "knight2", "knight3"], "wave_mult": 1.0},
-    {"name": "Terrace",      "bg": "terrace",
      "enemies": ["skeleton_archer", "skeleton_spearman", "skeleton_warrior"], "wave_mult": 1.4},
+    {"name": "Terrace",      "bg": "terrace",
+     "enemies": ["knight1", "knight2", "knight3"], "wave_mult": 1.0},
     {"name": "Throne Room",  "bg": "throne_room",
      "enemies": ["knight1", "knight2", "knight3"], "wave_mult": 1.4, "boss": "vampire"},
 ]
@@ -440,6 +439,9 @@ class Enemy:
         self.dead = False
         self.dead_done = False
         self.is_boss = False
+        # A fixed random angle around the hero this enemy tries to circle
+        # to, instead of every enemy beelining to the exact same point.
+        self.approach_angle = random.uniform(0, 2 * math.pi)
 
     def set_stats(self, hp, dmg_range):
         self.hp = hp
@@ -471,7 +473,7 @@ class Enemy:
             self.hurt_timer = self.HURT_DURATION
             self.frame_idx = 0
 
-    def update(self, dt, hero_center, on_hit_hero, spawn_projectile=None):
+    def update(self, dt, hero_center, on_hit_hero, spawn_projectile=None, other_positions=None):
         if self.dead:
             frames = self._frames()
             self.frame_idx += dt * self.FPS / 1000
@@ -516,9 +518,32 @@ class Enemy:
                     on_hit_hero(random.randint(*self.dmg_range))
         else:
             self.state = "walk"
-            if dist > 0:
-                self.pos[0] += self.speed * dx / dist
-                self.pos[1] += self.speed * dy / dist
+            # Head for a point around the hero (this enemy's own angle)
+            # rather than the hero's exact position, so several enemies
+            # spread out instead of stacking on the same spot.
+            stand_radius = max(40, self.atk_range * 0.7)
+            tx = hx + stand_radius * math.cos(self.approach_angle)
+            ty = hy + stand_radius * math.sin(self.approach_angle)
+            mdx, mdy = tx - ex, ty - ey
+            mdist = (mdx * mdx + mdy * mdy) ** 0.5
+            if mdist > 2:
+                vx, vy = mdx / mdist, mdy / mdist
+            else:
+                vx, vy = 0.0, 0.0
+            # Separation: nudge away from any other enemy that's crowding in
+            if other_positions:
+                for (ox, oy) in other_positions:
+                    sdx, sdy = ex - ox, ey - oy
+                    sd = (sdx * sdx + sdy * sdy) ** 0.5
+                    if 0 < sd < 70:
+                        push = (70 - sd) / 70
+                        vx += (sdx / sd) * push
+                        vy += (sdy / sd) * push
+                vnorm = (vx * vx + vy * vy) ** 0.5
+                if vnorm > 0:
+                    vx, vy = vx / vnorm, vy / vnorm
+            self.pos[0] += self.speed * vx
+            self.pos[1] += self.speed * vy
 
         frames = self._frames()
         self.frame_idx += dt * self.FPS / 1000
@@ -538,7 +563,7 @@ class Enemy:
             pygame.draw.rect(screen, (30, 10, 10), (bar_x, bar_y, bar_w, 6))
             fill_w = int(bar_w * self.hp / self.max_hp)
             pygame.draw.rect(screen, (200, 50, 50),
-                              (bar_x, bar_y, fill_w, 6))
+                             (bar_x, bar_y, fill_w, 6))
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -612,8 +637,10 @@ def options_menu():
                   WIDTH//2 - 220, HEIGHT//2 - 110)
         for i, (key, action) in enumerate(controls):
             row_y = HEIGHT//2 - 70 + i * 26
-            draw_text(screen, key,    font_small, WHITE, WIDTH//2 - 220, row_y, shadow=False)
-            draw_text(screen, action, font_small, (200, 200, 200), WIDTH//2 - 20, row_y, shadow=False)
+            draw_text(screen, key,    font_small, WHITE,
+                      WIDTH//2 - 220, row_y, shadow=False)
+            draw_text(screen, action, font_small, (200, 200, 200),
+                      WIDTH//2 - 20, row_y, shadow=False)
         mouse = pygame.mouse.get_pos()
         hovered = btn_x < mouse[0] < btn_x + \
             btn_w and btn_y < mouse[1] < btn_y + btn_h
@@ -650,10 +677,10 @@ def name_input_screen():
         overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         overlay.fill((0, 0, 0, 150))
         screen.blit(overlay, (0, 0))
-        draw_text(screen, "MINI FIGHT GAME", font_big,
-                  YELLOW, WIDTH//2 - 180, HEIGHT//2 - 180)
+        draw_text(screen, "Final Cut", font_big,
+                  YELLOW, WIDTH//2 - 280, HEIGHT//2 - 180)
         draw_text(screen, "Enter your name:", font_med,
-                  WHITE, WIDTH//2 - 130, HEIGHT//2 - 80)
+                  WHITE, WIDTH//2 - 190, HEIGHT//2 - 80)
         box_w, box_h = 400, 55
         box_x = WIDTH//2 - box_w//2
         box_y = HEIGHT//2 - 20
@@ -721,8 +748,8 @@ def class_select_screen():
         overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         overlay.fill((0, 0, 0, 140))
         screen.blit(overlay, (0, 0))
-        draw_text(screen, "MINI FIGHT GAME", font_big,
-                  YELLOW, WIDTH//2 - 150, 60)
+        draw_text(screen, "Final Cut", font_big,
+                  YELLOW, WIDTH//2 - 280, 60)
         draw_text(screen, "Choose your class:",
                   font_med, WHITE, WIDTH//2 - 110, 110)
         mouse = pygame.mouse.get_pos()
@@ -817,7 +844,8 @@ def stage_screen(hero_class, hero_name, stage_idx):
 
     def play_dir(anim_name, rows_or_frames, one_shot=False, force=False, fps=None):
         frames = dir_frames(rows_or_frames, direction)
-        anim.play(anim_name, frames=frames, one_shot=one_shot, force=force, fps=fps)
+        anim.play(anim_name, frames=frames,
+                  one_shot=one_shot, force=force, fps=fps)
 
     state = {
         "hero_hp": hero_hp,
@@ -946,8 +974,10 @@ def stage_screen(hero_class, hero_name, stage_idx):
                     ex, ey, target_center[0], target_center[1], dmg))
 
             for e in enemies:
+                others = [o.center()
+                          for o in enemies if o is not e and not o.dead]
                 e.update(dt, hero_center(), hurt_hero,
-                         spawn_projectile=_spawn_projectile)
+                         spawn_projectile=_spawn_projectile, other_positions=others)
 
             hx, hy = hero_center()
             for p in projectiles:
@@ -981,7 +1011,8 @@ def stage_screen(hero_class, hero_name, stage_idx):
             if not anim.locked:
                 if state["result"] == "lose":
                     if not state.get("death_played"):
-                        play_dir("death", death_rows, one_shot=True, force=True)
+                        play_dir("death", death_rows,
+                                 one_shot=True, force=True)
                         state["death_played"] = True
                 elif moving and sprinting:
                     play_dir("run",  run_rows,  one_shot=False)
