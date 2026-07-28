@@ -14,12 +14,25 @@ clock = pygame.time.Clock()
 font_big = pygame.font.SysFont("Consolas", 28, bold=True)
 font_med = pygame.font.SysFont("Consolas", 20)
 font_small = pygame.font.SysFont("Consolas", 16)
+font_title = pygame.font.SysFont("Georgia", 58, bold=True)
+font_header = pygame.font.SysFont("Georgia", 24, bold=True)
+font_label = pygame.font.SysFont("Georgia", 17, italic=True)
 
 WHITE = (255, 255, 255)
 BLACK = (0,   0,   0)
 RED = (200, 40,  40)
 GREEN = (50,  200, 80)
 YELLOW = (255, 220, 50)
+
+# ── UI theme palette ──────────────────────────────────────────────────────────
+GOLD = (198, 165, 92)
+GOLD_DIM = (120, 100, 62)
+CREAM = (232, 222, 200)
+DIM_TEXT = (168, 158, 144)
+COL_HP = (176, 34, 42)
+COL_HP_DARK = (46, 12, 14)
+COL_STA = (64, 146, 196)
+COL_STA_DARK = (14, 40, 58)
 
 # ── Asset loader ──────────────────────────────────────────────────────────────
 
@@ -304,11 +317,50 @@ def draw_text(surf, text, font, color, x, y, shadow=True):
     surf.blit(font.render(text, True, color), (x, y))
 
 
-def draw_panel(surf, x, y, w, h):
+def draw_panel(surf, x, y, w, h, border_col=None):
     s = pygame.Surface((w, h), pygame.SRCALPHA)
-    s.fill((10, 10, 20, 180))
+    top = (26, 20, 24, 225)
+    bot = (9, 7, 10, 225)
+    steps = max(1, h)
+    for i in range(steps):
+        t = i / max(1, steps - 1)
+        col = (int(top[0] + (bot[0]-top[0])*t),
+               int(top[1] + (bot[1]-top[1])*t),
+               int(top[2] + (bot[2]-top[2])*t),
+               225)
+        pygame.draw.line(s, col, (0, i), (w, i))
     surf.blit(s, (x, y))
-    pygame.draw.rect(surf, (80, 80, 120), (x, y, w, h), 1, border_radius=6)
+    bc = border_col or GOLD_DIM
+    pygame.draw.rect(surf, bc, (x, y, w, h), 2, border_radius=6)
+    pygame.draw.rect(surf, (255, 255, 255, 25),
+                     (x+2, y+2, w-4, h-4), 1, border_radius=5)
+
+
+def draw_ornate_frame(surf, x, y, w, h, col=GOLD):
+    pygame.draw.rect(surf, (8, 7, 9), (x, y, w, h))
+    pygame.draw.rect(surf, col, (x, y, w, h), 2)
+    t = 10
+    for cx, cy, dx, dy in [(x, y, 1, 1), (x+w, y, -1, 1), (x, y+h, 1, -1), (x+w, y+h, -1, -1)]:
+        pygame.draw.line(surf, col, (cx, cy), (cx + t*dx, cy), 3)
+        pygame.draw.line(surf, col, (cx, cy), (cx, cy + t*dy), 3)
+
+
+def draw_stat_bar(surf, x, y, w, h, val, max_val, col_main, col_dark, label=None, font=None, value_text=None):
+    max_val = max(1, max_val)
+    val = max(0, val)
+    pygame.draw.rect(surf, col_dark, (x, y, w, h), border_radius=h // 2)
+    fill_w = int(w * val / max_val)
+    if fill_w > 0:
+        pygame.draw.rect(surf, col_main, (x, y, fill_w, h),
+                         border_radius=h // 2)
+        hi = tuple(min(255, c + 70) for c in col_main)
+        pygame.draw.rect(surf, hi, (x, y, fill_w,
+                         max(2, h // 3)), border_radius=h // 2)
+    pygame.draw.rect(surf, GOLD_DIM, (x, y, w, h), 2, border_radius=h // 2)
+    if label and font:
+        txt = value_text if value_text is not None else f"{label}  {int(val)}/{int(max_val)}"
+        lbl = font.render(txt, True, CREAM)
+        surf.blit(lbl, (x, y - lbl.get_height() - 2))
 
 # ══════════════════════════════════════════════════════════════════════════════
 # Animator
@@ -571,19 +623,30 @@ class Enemy:
 # ══════════════════════════════════════════════════════════════════════════════
 
 
+def draw_menu_button(surf, x, y, w, h, label, hovered, font=None):
+    font = font or font_med
+    base = (34, 28, 30) if not hovered else (52, 40, 34)
+    pygame.draw.rect(surf, base, (x, y, w, h), border_radius=6)
+    pygame.draw.rect(surf, GOLD if hovered else GOLD_DIM,
+                     (x, y, w, h), 2, border_radius=6)
+    lbl = font.render(label, True, GOLD if hovered else CREAM)
+    surf.blit(lbl, (x + w//2 - lbl.get_width()//2,
+                   y + h//2 - lbl.get_height()//2))
+
+
 def pause_menu():
     options = ["Resume", "Options", "Change Class", "Exit Game"]
-    btn_w, btn_h = 300, 55
+    btn_w, btn_h = 320, 58
     btn_x = WIDTH // 2 - btn_w // 2
-    spacing = 70
+    spacing = 74
     start_y = HEIGHT // 2 - (len(options) * spacing) // 2
 
     while True:
         overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-        overlay.fill((0, 0, 0, 180))
+        overlay.fill((0, 0, 0, 185))
         screen.blit(overlay, (0, 0))
-        draw_text(screen, "PAUSED", font_big, YELLOW,
-                  WIDTH//2 - 60, start_y - 70)
+        title = font_title.render("PAUSED", True, GOLD)
+        screen.blit(title, (WIDTH//2 - title.get_width()//2, start_y - 100))
         mouse = pygame.mouse.get_pos()
         clicked = False
 
@@ -600,14 +663,7 @@ def pause_menu():
             bx = btn_x
             by = start_y + i * spacing
             hovered = bx < mouse[0] < bx + btn_w and by < mouse[1] < by + btn_h
-            col = (90, 90, 130) if hovered else (60, 60, 80)
-            pygame.draw.rect(
-                screen, col, (bx, by, btn_w, btn_h), border_radius=8)
-            pygame.draw.rect(screen, YELLOW if hovered else (100, 100, 140),
-                             (bx, by, btn_w, btn_h), 2, border_radius=8)
-            lbl = font_med.render(label, True, YELLOW if hovered else WHITE)
-            screen.blit(lbl, (bx + btn_w//2 - lbl.get_width()//2,
-                              by + btn_h//2 - lbl.get_height()//2))
+            draw_menu_button(screen, bx, by, btn_w, btn_h, label, hovered)
             if clicked and hovered:
                 return label
 
@@ -618,7 +674,7 @@ def pause_menu():
 def options_menu():
     btn_w, btn_h = 300, 55
     btn_x = WIDTH // 2 - btn_w // 2
-    btn_y = HEIGHT // 2 + 160
+    btn_y = HEIGHT // 2 + 170
     controls = [
         ("WASD",          "Move"),
         ("LShift",        "Sprint"),
@@ -627,31 +683,28 @@ def options_menu():
         ("R",             "Recover stamina"),
         ("ESC",           "Pause menu"),
     ]
+    panel_w, panel_h = 460, 240
+    panel_x = WIDTH // 2 - panel_w // 2
+    panel_y = HEIGHT // 2 - 140
     while True:
         overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-        overlay.fill((0, 0, 0, 200))
+        overlay.fill((0, 0, 0, 205))
         screen.blit(overlay, (0, 0))
-        draw_text(screen, "OPTIONS", font_big, YELLOW,
-                  WIDTH//2 - 70, HEIGHT//2 - 180)
-        draw_text(screen, "Controls", font_med, YELLOW,
-                  WIDTH//2 - 220, HEIGHT//2 - 110)
+        title = font_title.render("OPTIONS", True, GOLD)
+        screen.blit(title, (WIDTH//2 - title.get_width()//2, HEIGHT//2 - 250))
+        draw_panel(screen, panel_x, panel_y, panel_w, panel_h)
+        hdr = font_header.render("Controls", True, GOLD)
+        screen.blit(hdr, (panel_x + 24, panel_y + 16))
         for i, (key, action) in enumerate(controls):
-            row_y = HEIGHT//2 - 70 + i * 26
-            draw_text(screen, key,    font_small, WHITE,
-                      WIDTH//2 - 220, row_y, shadow=False)
-            draw_text(screen, action, font_small, (200, 200, 200),
-                      WIDTH//2 - 20, row_y, shadow=False)
+            row_y = panel_y + 60 + i * 28
+            draw_text(screen, key,    font_small, CREAM,
+                      panel_x + 24, row_y, shadow=False)
+            draw_text(screen, action, font_small, DIM_TEXT,
+                      panel_x + 220, row_y, shadow=False)
         mouse = pygame.mouse.get_pos()
         hovered = btn_x < mouse[0] < btn_x + \
             btn_w and btn_y < mouse[1] < btn_y + btn_h
-        col = (90, 90, 130) if hovered else (60, 60, 80)
-        pygame.draw.rect(screen, col, (btn_x, btn_y,
-                         btn_w, btn_h), border_radius=8)
-        pygame.draw.rect(screen, YELLOW if hovered else (100, 100, 140),
-                         (btn_x, btn_y, btn_w, btn_h), 2, border_radius=8)
-        lbl = font_med.render("Back", True, YELLOW if hovered else WHITE)
-        screen.blit(lbl, (btn_x + btn_w//2 - lbl.get_width()//2,
-                          btn_y + btn_h//2 - lbl.get_height()//2))
+        draw_menu_button(screen, btn_x, btn_y, btn_w, btn_h, "Back", hovered)
         pygame.display.flip()
         clock.tick(60)
         for event in pygame.event.get():
@@ -677,26 +730,23 @@ def name_input_screen():
         overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         overlay.fill((0, 0, 0, 150))
         screen.blit(overlay, (0, 0))
-        draw_text(screen, "Final Cut", font_big,
-                  YELLOW, WIDTH//2 - 70, HEIGHT//2 - 180)
-        draw_text(screen, "Enter your name:", font_med,
-                  WHITE, WIDTH//2 - 150, HEIGHT//2 - 100)
-        box_w, box_h = 400, 55
+        title = font_title.render("Final Cut", True, GOLD)
+        screen.blit(title, (WIDTH//2 - title.get_width()//2, HEIGHT//2 - 200))
+        draw_text(screen, "Enter your name", font_label,
+                  CREAM, WIDTH//2 - 90, HEIGHT//2 - 100, shadow=False)
+        box_w, box_h = 420, 58
         box_x = WIDTH//2 - box_w//2
         box_y = HEIGHT//2 - 20
-        pygame.draw.rect(screen, (30, 30, 50),
-                         (box_x, box_y, box_w, box_h), border_radius=8)
-        pygame.draw.rect(screen, YELLOW, (box_x, box_y,
-                         box_w, box_h), 2, border_radius=8)
+        draw_panel(screen, box_x, box_y, box_w, box_h)
         cursor_timer += clock.get_time()
         if cursor_timer > 500:
             cursor_visible = not cursor_visible
             cursor_timer = 0
         display_text = name + ("|" if cursor_visible else " ")
-        screen.blit(font_big.render(display_text, True, WHITE),
-                    (box_x + 14, box_y + 10))
+        screen.blit(font_big.render(display_text, True, CREAM),
+                    (box_x + 16, box_y + 12))
         draw_text(screen, "Press ENTER to continue", font_small,
-                  (180, 180, 180), WIDTH//2 - 120, HEIGHT//2 + 60)
+                  DIM_TEXT, WIDTH//2 - 120, HEIGHT//2 + 60, shadow=False)
         pygame.display.flip()
         clock.tick(60)
         for event in pygame.event.get():
@@ -748,10 +798,10 @@ def class_select_screen():
         overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         overlay.fill((0, 0, 0, 140))
         screen.blit(overlay, (0, 0))
-        draw_text(screen, "Final Cut", font_big,
-                  YELLOW, WIDTH//2 - 70, 60)
-        draw_text(screen, "Choose your class:",
-                  font_med, WHITE, WIDTH//2 - 70, 110)
+        title = font_title.render("Final Cut", True, GOLD)
+        screen.blit(title, (WIDTH//2 - title.get_width()//2, 50))
+        draw_text(screen, "Choose your class", font_label,
+                  CREAM, WIDTH//2 - 80, 122, shadow=False)
         mouse = pygame.mouse.get_pos()
         for cls in classes:
             cx, cy = positions[cls]
@@ -760,20 +810,18 @@ def class_select_screen():
             card_x, card_y2, card_w, card_h = cx, cy, CARD_W, CARD_H
             is_hovered = card_x < mouse[0] < card_x + \
                 card_w and card_y2 < mouse[1] < card_y2+card_h
-            draw_panel(screen, card_x, card_y2, card_w, card_h)
-            if is_hovered:
-                pygame.draw.rect(
-                    screen, YELLOW, (card_x, card_y2, card_w, card_h), 2, border_radius=6)
+            draw_panel(screen, card_x, card_y2, card_w, card_h,
+                      border_col=GOLD if is_hovered else GOLD_DIM)
             screen.blit(frame, (cx + 10, cy + 10))
-            lbl = font_med.render(cls, True, YELLOW if is_hovered else WHITE)
+            lbl = font_header.render(cls, True, GOLD if is_hovered else CREAM)
             screen.blit(
                 lbl, (cx + CARD_W//2 - lbl.get_width()//2, cy + ih + 14))
             for di, line in enumerate(descriptions[cls]):
-                dl = font_small.render(line, True, (200, 200, 200))
+                dl = font_small.render(line, True, DIM_TEXT)
                 screen.blit(dl, (cx + CARD_W//2 - dl.get_width() //
-                            2, cy + ih + 36 + di * 18))
+                            2, cy + ih + 40 + di * 18))
         draw_text(screen, "Click a class to begin", font_small,
-                  (180, 180, 180), WIDTH//2-100, HEIGHT-50)
+                  DIM_TEXT, WIDTH//2-100, HEIGHT-50, shadow=False)
         pygame.display.flip()
         clock.tick(60)
         for event in pygame.event.get():
@@ -1046,10 +1094,17 @@ def stage_screen(hero_class, hero_name, stage_idx):
         draw_text(screen, hero_name, font_small, GREEN,
                   hero_x + DISPLAY_SIZE[0]//2 - name_w//2, hero_y + 40)
 
-        # ── Stage name — top center ──
-        stage_lbl = pygame.font.SysFont("Georgia", 20, italic=True).render(
-            f"{stage['name']}  ({stage_idx + 1}/{len(STAGES)})", True, (210, 200, 180))
-        screen.blit(stage_lbl, (WIDTH // 2 - stage_lbl.get_width() // 2, 20))
+        # ── Stage name — banner, top center ──
+        stage_txt = f"{stage['name']}"
+        stage_sub = f"Stage {stage_idx + 1} / {len(STAGES)}"
+        banner_w = max(font_header.size(stage_txt)[0],
+                       font_label.size(stage_sub)[0]) + 60
+        banner_x = WIDTH // 2 - banner_w // 2
+        draw_panel(screen, banner_x, 14, banner_w, 62)
+        hdr = font_header.render(stage_txt, True, GOLD)
+        screen.blit(hdr, (WIDTH // 2 - hdr.get_width() // 2, 18))
+        sub = font_label.render(stage_sub, True, DIM_TEXT)
+        screen.blit(sub, (WIDTH // 2 - sub.get_width() // 2, 46))
 
         # ── Boss HP bar — bottom center, Elden Ring style ──
         boss_enemy = next((e for e in enemies if e.is_boss), None)
@@ -1057,77 +1112,68 @@ def stage_screen(hero_class, hero_name, stage_idx):
             boss_bar_w = 560
             boss_bar_x = WIDTH // 2 - boss_bar_w // 2
             boss_bar_y = HEIGHT - 90
-            name_lbl = pygame.font.SysFont("Georgia", 22, italic=True).render(
-                "VAMPIRE", True, (215, 195, 160))
+            name_lbl = font_header.render("VAMPIRE", True, CREAM)
             screen.blit(
-                name_lbl, (WIDTH // 2 - name_lbl.get_width() // 2, boss_bar_y - 28))
-            pygame.draw.rect(screen, (10, 10, 12),
-                             (boss_bar_x, boss_bar_y, boss_bar_w, 10))
-            fw = int(boss_bar_w * max(0, boss_enemy.hp) / boss_enemy.max_hp)
-            pygame.draw.rect(screen, (150, 25, 35),
-                             (boss_bar_x, boss_bar_y, fw, 10))
-            pygame.draw.rect(screen, (120, 110, 90),
-                             (boss_bar_x, boss_bar_y, boss_bar_w, 10), 1)
+                name_lbl, (WIDTH // 2 - name_lbl.get_width() // 2, boss_bar_y - 32))
+            draw_stat_bar(screen, boss_bar_x, boss_bar_y, boss_bar_w, 12,
+                         boss_enemy.hp, boss_enemy.max_hp, COL_HP, COL_HP_DARK)
 
         # ── Portrait + bars top left ──
-        P_SIZE = 80
-        P_X, P_Y = 16, 16
-        pygame.draw.rect(screen, (20, 20, 25), (P_X-2, P_Y-2,
-                         P_SIZE+4, P_SIZE+4), border_radius=4)
-        pygame.draw.rect(screen, (80, 80, 90), (P_X-2, P_Y-2,
-                         P_SIZE+4, P_SIZE+4), 2, border_radius=4)
+        P_SIZE = 84
+        P_X, P_Y = 20, 20
+        draw_ornate_frame(screen, P_X, P_Y, P_SIZE, P_SIZE)
         portrait = portrait_imgs.get(hero_class)
         if portrait:
             screen.blit(portrait, (P_X, P_Y))
 
-        BAR_X, BAR_W, BAR_H, BAR_GAP = P_X + P_SIZE + 10, 260, 12, 36
+        BAR_X, BAR_W, BAR_H, BAR_GAP = P_X + P_SIZE + 16, 260, 14, 34
 
-        def draw_hud_bar(x, y, w, h, val, max_val, color, label):
-            pygame.draw.rect(screen, (15, 15, 15),
-                             (x, y, w, h), border_radius=3)
-            fill = int(w * max(0, val) / max_val)
-            pygame.draw.rect(screen, color, (x, y, fill, h), border_radius=3)
-            pygame.draw.rect(screen, (min(color[0]+60, 255), min(color[1]+60, 255), min(color[2]+60, 255)),
-                             (x, y, fill, h//3), border_radius=3)
-            pygame.draw.rect(screen, (70, 70, 80),
-                             (x, y, w, h), 1, border_radius=3)
-            lbl = font_small.render(
-                f"{label}  {max(0, int(val))}/{max_val}", True, (200, 200, 200))
-            screen.blit(lbl, (x, y - 16))
-
-        draw_hud_bar(BAR_X, P_Y+18,         BAR_W, BAR_H,
-                     state["hero_hp"],      hero_max_hp, (180, 40, 40),  "HP")
-        draw_hud_bar(BAR_X, P_Y+18+BAR_GAP, BAR_W, BAR_H,
-                     int(state["stamina"]), max_stamina, (40, 160, 200), "Stamina")
+        draw_stat_bar(screen, BAR_X, P_Y + 20, BAR_W, BAR_H,
+                     state["hero_hp"], hero_max_hp, COL_HP, COL_HP_DARK,
+                     label="HP", font=font_label)
+        draw_stat_bar(screen, BAR_X, P_Y + 20 + BAR_GAP, BAR_W, BAR_H,
+                     state["stamina"], max_stamina, COL_STA, COL_STA_DARK,
+                     label="Stamina", font=font_label)
 
         # ── Low stamina warning ──
         if state["stamina"] <= 10:
             draw_text(screen, "LOW STAMINA — press R to recover!",
-                      font_small, YELLOW, 16, P_Y + P_SIZE + 10)
+                      font_small, YELLOW, P_X, P_Y + P_SIZE + 14)
+
+        # ── Combat log — bottom left, fading feed ──
+        for i, (msg, color) in enumerate(reversed(log)):
+            txt_surf = font_small.render(msg, True, color)
+            txt_surf.set_alpha(max(50, 255 - i * 45))
+            screen.blit(txt_surf, (24, HEIGHT - 40 - i * 22))
+
 
         # ── Result overlay ──
         if state["result"]:
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-            overlay.fill((0, 0, 0, 160))
+            overlay.fill((0, 0, 0, 175))
             screen.blit(overlay, (0, 0))
             if state["result"] == "cleared":
-                draw_text(screen, "STAGE CLEAR!",
-                          font_big, YELLOW, WIDTH//2-110,  HEIGHT//2-30)
+                title = font_title.render("STAGE CLEAR", True, GOLD)
+                screen.blit(title, (WIDTH//2 - title.get_width()//2, HEIGHT//2 - 90))
+                pygame.draw.line(screen, GOLD_DIM, (WIDTH//2-140, HEIGHT//2-18),
+                                 (WIDTH//2+140, HEIGHT//2-18), 1)
                 if stage_idx + 1 < len(STAGES):
                     draw_text(screen, "Press ENTER to continue",
-                              font_med, WHITE,  WIDTH//2-160, HEIGHT//2+20)
+                              font_med, CREAM,  WIDTH//2-160, HEIGHT//2+10, shadow=False)
                 else:
                     draw_text(screen, "You cleared every stage!",
-                              font_med, WHITE,  WIDTH//2-160, HEIGHT//2+20)
+                              font_med, CREAM,  WIDTH//2-160, HEIGHT//2+10, shadow=False)
                     draw_text(screen, "Press ENTER to finish",
-                              font_small, (180, 180, 180), WIDTH//2-100, HEIGHT//2+50)
+                              font_small, DIM_TEXT, WIDTH//2-100, HEIGHT//2+42, shadow=False)
             else:
-                draw_text(screen, "DEFEATED...",
-                          font_big, RED,   WIDTH//2-90,  HEIGHT//2-30)
+                title = font_title.render("YOU DIED", True, COL_HP)
+                screen.blit(title, (WIDTH//2 - title.get_width()//2, HEIGHT//2 - 90))
+                pygame.draw.line(screen, GOLD_DIM, (WIDTH//2-140, HEIGHT//2-18),
+                                 (WIDTH//2+140, HEIGHT//2-18), 1)
                 draw_text(screen, "Press ENTER to retry the stage",
-                          font_med, WHITE, WIDTH//2-190, HEIGHT//2+20)
+                          font_med, CREAM, WIDTH//2-190, HEIGHT//2+10, shadow=False)
             draw_text(screen, "Press ESC for menu", font_small,
-                      (180, 180, 180), WIDTH//2-80, HEIGHT//2+70)
+                      DIM_TEXT, WIDTH//2-80, HEIGHT//2+60, shadow=False)
 
         pygame.display.flip()
         clock.tick(60)
