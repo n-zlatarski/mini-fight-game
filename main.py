@@ -93,6 +93,7 @@ def vamp_dir_frames(rows, direction):
     return rows[0]
 
 
+
 def resolve_path(path):
     if os.path.exists(path):
         return path
@@ -188,9 +189,9 @@ STAGES = [
     {"name": "Dead Forest",  "bg": "dead_forest",
      "enemies": ["skeleton_archer", "skeleton_spearman", "skeleton_warrior"], "wave_mult": 1.0},
     {"name": "Castle",       "bg": "castle",
-     "enemies": ["skeleton_archer", "skeleton_spearman", "skeleton_warrior"], "wave_mult": 1.4},
-    {"name": "Terrace",      "bg": "terrace",
      "enemies": ["knight1", "knight2", "knight3"], "wave_mult": 1.0},
+    {"name": "Terrace",      "bg": "terrace",
+     "enemies": ["skeleton_archer", "skeleton_spearman", "skeleton_warrior"], "wave_mult": 1.4},
     {"name": "Throne Room",  "bg": "throne_room",
      "enemies": ["knight1", "knight2", "knight3"], "wave_mult": 1.4, "boss": "vampire"},
 ]
@@ -537,7 +538,7 @@ class Enemy:
             pygame.draw.rect(screen, (30, 10, 10), (bar_x, bar_y, bar_w, 6))
             fill_w = int(bar_w * self.hp / self.max_hp)
             pygame.draw.rect(screen, (200, 50, 50),
-                             (bar_x, bar_y, fill_w, 6))
+                              (bar_x, bar_y, fill_w, 6))
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -611,10 +612,8 @@ def options_menu():
                   WIDTH//2 - 220, HEIGHT//2 - 110)
         for i, (key, action) in enumerate(controls):
             row_y = HEIGHT//2 - 70 + i * 26
-            draw_text(screen, key,    font_small, WHITE,
-                      WIDTH//2 - 220, row_y, shadow=False)
-            draw_text(screen, action, font_small, (200, 200, 200),
-                      WIDTH//2 - 20, row_y, shadow=False)
+            draw_text(screen, key,    font_small, WHITE, WIDTH//2 - 220, row_y, shadow=False)
+            draw_text(screen, action, font_small, (200, 200, 200), WIDTH//2 - 20, row_y, shadow=False)
         mouse = pygame.mouse.get_pos()
         hovered = btn_x < mouse[0] < btn_x + \
             btn_w and btn_y < mouse[1] < btn_y + btn_h
@@ -818,8 +817,7 @@ def stage_screen(hero_class, hero_name, stage_idx):
 
     def play_dir(anim_name, rows_or_frames, one_shot=False, force=False, fps=None):
         frames = dir_frames(rows_or_frames, direction)
-        anim.play(anim_name, frames=frames,
-                  one_shot=one_shot, force=force, fps=fps)
+        anim.play(anim_name, frames=frames, one_shot=one_shot, force=force, fps=fps)
 
     state = {
         "hero_hp": hero_hp,
@@ -909,7 +907,7 @@ def stage_screen(hero_class, hero_name, stage_idx):
         last_time = now
 
         keys = pygame.key.get_pressed()
-        sprinting = keys[pygame.K_LSHIFT]
+        sprinting = keys[pygame.K_LSHIFT] and state["stamina"] > 0
         speed = RUN_SPEED if sprinting else WALK_SPEED
         moving = False
 
@@ -936,7 +934,9 @@ def stage_screen(hero_class, hero_name, stage_idx):
                 moving = True
                 if not keys[pygame.K_a] and not keys[pygame.K_d]:
                     direction = "down"
-            if not sprinting:
+            if sprinting and moving:
+                state["stamina"] = max(0, state["stamina"] - 0.35)
+            elif not sprinting:
                 state["stamina"] = min(max_stamina, state["stamina"] + 0.03)
 
             def _spawn_projectile(enemy, target_center):
@@ -981,8 +981,7 @@ def stage_screen(hero_class, hero_name, stage_idx):
             if not anim.locked:
                 if state["result"] == "lose":
                     if not state.get("death_played"):
-                        play_dir("death", death_rows,
-                                 one_shot=True, force=True)
+                        play_dir("death", death_rows, one_shot=True, force=True)
                         state["death_played"] = True
                 elif moving and sprinting:
                     play_dir("run",  run_rows,  one_shot=False)
@@ -1021,22 +1020,23 @@ def stage_screen(hero_class, hero_name, stage_idx):
             f"{stage['name']}  ({stage_idx + 1}/{len(STAGES)})", True, (210, 200, 180))
         screen.blit(stage_lbl, (WIDTH // 2 - stage_lbl.get_width() // 2, 20))
 
-        # ── Boss HP bar — top center, below stage name ──
+        # ── Boss HP bar — bottom center, Elden Ring style ──
         boss_enemy = next((e for e in enemies if e.is_boss), None)
         if boss_enemy is not None:
-            boss_bar_w = 480
+            boss_bar_w = 560
             boss_bar_x = WIDTH // 2 - boss_bar_w // 2
-            boss_bar_y = 46
-            name_lbl = font_med.render("VAMPIRE", True, (230, 60, 60))
+            boss_bar_y = HEIGHT - 90
+            name_lbl = pygame.font.SysFont("Georgia", 22, italic=True).render(
+                "VAMPIRE", True, (215, 195, 160))
             screen.blit(
-                name_lbl, (WIDTH // 2 - name_lbl.get_width() // 2, boss_bar_y - 26))
-            pygame.draw.rect(screen, (20, 5, 5),
-                             (boss_bar_x, boss_bar_y, boss_bar_w, 16), border_radius=3)
+                name_lbl, (WIDTH // 2 - name_lbl.get_width() // 2, boss_bar_y - 28))
+            pygame.draw.rect(screen, (10, 10, 12),
+                             (boss_bar_x, boss_bar_y, boss_bar_w, 10))
             fw = int(boss_bar_w * max(0, boss_enemy.hp) / boss_enemy.max_hp)
-            pygame.draw.rect(screen, (170, 20, 30),
-                             (boss_bar_x, boss_bar_y, fw, 16), border_radius=3)
-            pygame.draw.rect(screen, (90, 90, 100), (boss_bar_x,
-                             boss_bar_y, boss_bar_w, 16), 2, border_radius=3)
+            pygame.draw.rect(screen, (150, 25, 35),
+                             (boss_bar_x, boss_bar_y, fw, 10))
+            pygame.draw.rect(screen, (120, 110, 90),
+                             (boss_bar_x, boss_bar_y, boss_bar_w, 10), 1)
 
         # ── Portrait + bars top left ──
         P_SIZE = 80
